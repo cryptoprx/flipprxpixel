@@ -147,7 +147,7 @@ export function damageBoss(
     boss.invulnTimer = 1.5;
     boss.vx = 0;
     boss.vy = 0;
-    sound.play('bossRoar');
+    sound.play('bossEnrage');
     state.screenShake = 0.3;
     spawnFloatingText(state, boss.x + boss.width / 2, boss.y - 14, 'ENRAGED!', '#22D3EE', 1.4);
 
@@ -258,6 +258,7 @@ export function updateBoss(
       boss.aiState = 'intro';
       boss.stateTimer = 1.5;
       state.bossWarningTimer = 1.5;
+      sound.play('gateSlam');
       sound.play('bossWarning');
       sound.play('bossRoar');
       state.screenShake = 0.22;
@@ -372,7 +373,7 @@ export function updateBoss(
 
         if (boss.kind === 'miniboss') {
           // Spit 2 bouncing venom orbs!
-          sound.play('shoot');
+          sound.play('bossShoot');
           state.bossProjectiles.push({
             x: spawnX,
             y: boss.y + 8,
@@ -397,7 +398,7 @@ export function updateBoss(
           });
         } else {
           // OVERLORD REKTUS: Red-Candle Energy Cleaver Barrage!
-          sound.play('shoot');
+          sound.play('bossShoot');
           const bladeColor = enraged ? '#22D3EE' : '#EF4444';
           // Low ground wave (jumpable) + high shot
           state.bossProjectiles.push({
@@ -492,7 +493,7 @@ export function updateBoss(
         boss.vx = 0;
         boss.aiState = 'stunned';
         boss.stateTimer = enraged ? 1.35 : 1.75;
-        sound.play('break');
+        sound.play('bossStun');
         state.screenShake = 0.2;
         for (let i = 0; i < 12; i++) {
           state.particles.push({
@@ -521,7 +522,7 @@ export function updateBoss(
           Math.min(boss.arenaRight - boss.width - 16, player.x - boss.width / 2)
         );
         boss.vx = (boss.targetX - boss.x) * 1.4;
-        sound.play('jump');
+        sound.play('bossJump');
       }
       break;
     }
@@ -554,8 +555,7 @@ export function updateBoss(
         boss.onGround = true;
         boss.aiState = 'stunned';
         boss.stateTimer = enraged ? 1.3 : 1.65;
-        sound.play('stomp');
-        sound.play('break');
+        sound.play('bossSlam');
         state.screenShake = 0.26;
 
         // Spawn left & right floor shockwaves!

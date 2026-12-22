@@ -18,33 +18,68 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const SITE_URL = "https://www.flipprx.app";
+const OG_IMAGE_URL = `${SITE_URL}/og-flipprx-v2.png`;
+const OG_IMAGE_ALT =
+  "FLIPPRX 2.0 — Flip the Grid! 3 Playable Heroes (FLIP, TURBO, TANK), 10 Stages & Pixel Boss Battles";
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.flipprx.app"),
-  title: "FLIPPRX — Retro Pixel Platformer | 3 Heroes, 10 Stages & Boss Battles",
+  metadataBase: new URL(SITE_URL),
+  alternates: {
+    canonical: `${SITE_URL}/`,
+  },
+  title: {
+    default: "FLIPPRX — Free 16-Bit Pixel Platformer | 3 Heroes, 10 Stages & Boss Battles",
+    template: "%s | FLIPPRX",
+  },
   description:
-    "Flip the Grid in FLIPPRX — a crisp 16-bit arcade pixel platformer featuring 3 heroes (FLIP, TURBO, TANK), 4 synth-chart biomes, 10 stages, and epic Boss Battles against Emperor Viper and Overlord Rektus!",
-  keywords:
-    "FLIPPRX pixel game, retro platformer, pixel art game, mobile platformer, Android arcade game, 16-bit game, boss fight platformer, flipprx",
-  authors: [{ name: "FLIPPRX" }],
+    "Flip the Grid in FLIPPRX 2.0 — a free 16-bit pixel platformer on Web & Android with 3 heroes (FLIP, TURBO, TANK), 10 stages, and Emperor Viper & Overlord Rektus bosses.",
+  keywords: [
+    "FLIPPRX",
+    "FLIPPRX game",
+    "FLIPPRX pixel platformer",
+    "free retro platformer",
+    "16-bit pixel art game",
+    "browser platformer game",
+    "HTML5 arcade game",
+    "Android pixel platformer",
+    "mobile arcade platformer",
+    "boss battle platformer",
+    "offline PWA game",
+    "indie pixel game",
+  ],
+  authors: [{ name: "FLIPPRX", url: SITE_URL }],
   creator: "FLIPPRX",
   publisher: "FLIPPRX",
-  applicationName: "FLIPPRX Pixel Game",
-  category: "game",
-  classification: "Retro Platformer Game",
+  applicationName: "FLIPPRX",
+  category: "games",
+  classification: "Retro 16-Bit Pixel Platformer Game",
+  referrer: "origin-when-cross-origin",
+  formatDetection: {
+    telephone: false,
+    address: false,
+    email: false,
+  },
+  appleWebApp: {
+    capable: true,
+    title: "FLIPPRX",
+    statusBarStyle: "black-translucent",
+  },
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://www.flipprx.app",
-    title: "FLIPPRX — Flip the Grid! 3 Heroes, 10 Stages & Boss Battles",
-    description:
-      "Play FLIP, TURBO, or TANK across 10 stages, 4 synth biomes, Market Portals, and epic pixel Boss Battles against Emperor Viper & Overlord Rektus!",
+    url: `${SITE_URL}/`,
     siteName: "FLIPPRX",
+    title: "FLIPPRX 2.0 — Flip the Grid! 3 Heroes, 10 Stages & Boss Battles",
+    description:
+      "Play free on Web & Android! Master FLIP, TURBO, or TANK across 10 sequential stages, 4 cyber-chart biomes, and brutal pixel Boss Battles against Emperor Viper & Overlord Rektus.",
     images: [
       {
-        url: "https://www.flipprx.app/og-banner.png",
+        url: OG_IMAGE_URL,
+        secureUrl: OG_IMAGE_URL,
         width: 1200,
         height: 630,
-        alt: "FLIPPRX — Flip the Grid, 3 Heroes & Boss Battles",
+        alt: OG_IMAGE_ALT,
         type: "image/png",
       },
     ],
@@ -53,21 +88,22 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     site: "@flipprx",
     creator: "@flipprx",
-    title: "FLIPPRX — Flip the Grid! 3 Heroes, 10 Stages & Boss Battles",
+    title: "FLIPPRX 2.0 — Flip the Grid! 3 Heroes, 10 Stages & Boss Battles",
     description:
-      "Choose FLIP, TURBO, or TANK across 10 stages and defeat Overlord Rektus! Play free on Mobile, Android & Desktop.",
+      "Pick FLIP, TURBO, or TANK and beat all 10 stages to defeat Emperor Viper & Overlord Rektus. Play free on Web & Android!",
     images: [
       {
-        url: "https://www.flipprx.app/og-banner.png",
+        url: OG_IMAGE_URL,
         width: 1200,
         height: 630,
-        alt: "FLIPPRX — Flip the Grid, 3 Heroes & Boss Battles",
+        alt: OG_IMAGE_ALT,
       },
     ],
   },
   robots: {
     index: true,
     follow: true,
+    nocache: false,
     googleBot: {
       index: true,
       follow: true,
@@ -88,8 +124,6 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   other: {
     "mobile-web-app-capable": "yes",
-    "apple-mobile-web-app-capable": "yes",
-    "apple-mobile-web-app-status-bar-style": "black-translucent",
   },
 };
 

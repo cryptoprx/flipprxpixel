@@ -1,9 +1,25 @@
-# Allow all crawlers
+# Allow all search & social media crawlers
 User-agent: *
 Allow: /
-
-# Sitemap location
-Sitemap: https://www.flipprx.app/sitemap.xml
-
-# Disallow admin or private paths (if any)
 Disallow: /api/
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: Discordbot
+Allow: /
+
+User-agent: TelegramBot
+Allow: /
+
+User-agent: WhatsApp
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
+# Sitemap
+Sitemap: https://www.flipprx.app/sitemap.xml

@@ -1,8 +1,9 @@
 {
-  "name": "FLIPPRX Pixel Game",
+  "name": "FLIPPRX — Pixel Platformer",
   "short_name": "FLIPPRX",
-  "description": "Retro pixel platformer with 3 unique heroes, 4 biomes, 10 stages, and epic Boss Battles. Play offline!",
+  "description": "Free 16-bit pixel platformer featuring 3 heroes (FLIP, TURBO, TANK), 4 synth biomes, 10 sequential stages, and epic Boss Battles against Emperor Viper and Overlord Rektus.",
   "start_url": "/",
+  "scope": "/",
   "display": "fullscreen",
   "background_color": "#071326",
   "theme_color": "#071326",
@@ -22,6 +23,14 @@
       "purpose": "any maskable"
     }
   ],
-  "screenshots": [],
+  "screenshots": [
+    {
+      "src": "/og-flipprx-v2.png",
+      "sizes": "1200x630",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "FLIPPRX 2.0 — Flip the Grid with 3 Heroes and Boss Battles"
+    }
+  ],
   "prefer_related_applications": false
 }

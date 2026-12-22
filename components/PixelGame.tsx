@@ -354,6 +354,7 @@ export default function PixelGame() {
   const startNewRun = useCallback(() => {
     soundRef.current?.tryStartMusic();
     soundRef.current?.setMusicMood('normal');
+    soundRef.current?.play('gameStart');
     const state = gameStateRef.current;
     state.score = 0;
     state.keys = {};
@@ -496,6 +497,7 @@ export default function PixelGame() {
                   livesRef.current = 0;
                   setLives(0);
                   setGameWon(false);
+                  sound.play('gameOver');
                   persistProgress(state.score, state.currentStage);
                   setGameScreen('gameover');
                 } else {
@@ -506,6 +508,7 @@ export default function PixelGame() {
               },
               onGameWin: () => {
                 setGameWon(true);
+                sound.play('grandVictory');
                 persistProgress(state.score, 10);
                 setGameScreen('gameover');
               },
@@ -611,7 +614,10 @@ export default function PixelGame() {
 
       if (k === 'Escape' || low === 'p') {
         if (screenRef.current === 'playing') {
-          setIsPaused((p) => !p);
+          setIsPaused((p) => {
+            soundRef.current?.play(p ? 'unpause' : 'pause');
+            return !p;
+          });
           e.preventDefault();
         }
         return;
@@ -622,13 +628,17 @@ export default function PixelGame() {
           startNewRun();
           e.preventDefault();
         } else if (k === 'ArrowLeft' || low === 'a') {
-          setSelectedCharacter((prev) =>
-            prev === 'guy1' ? 'guy3' : prev === 'guy2' ? 'guy1' : 'guy2'
-          );
+          setSelectedCharacter((prev) => {
+            const next = prev === 'guy1' ? 'guy3' : prev === 'guy2' ? 'guy1' : 'guy2';
+            soundRef.current?.play('charSelect', next === 'guy1' ? 1 : next === 'guy2' ? 2 : 3);
+            return next;
+          });
         } else if (k === 'ArrowRight' || low === 'd') {
-          setSelectedCharacter((prev) =>
-            prev === 'guy1' ? 'guy2' : prev === 'guy2' ? 'guy3' : 'guy1'
-          );
+          setSelectedCharacter((prev) => {
+            const next = prev === 'guy1' ? 'guy2' : prev === 'guy2' ? 'guy3' : 'guy1';
+            soundRef.current?.play('charSelect', next === 'guy1' ? 1 : next === 'guy2' ? 2 : 3);
+            return next;
+          });
         }
         return;
       }
@@ -696,9 +706,11 @@ export default function PixelGame() {
 
       if (low === 'c' && state.player.x < 200) {
         resetPlayerAbilities(state.player);
-        setSelectedCharacter((prev) =>
-          prev === 'guy1' ? 'guy2' : prev === 'guy2' ? 'guy3' : 'guy1'
-        );
+        setSelectedCharacter((prev) => {
+          const next = prev === 'guy1' ? 'guy2' : prev === 'guy2' ? 'guy3' : 'guy1';
+          soundRef.current?.play('charSelect', next === 'guy1' ? 1 : next === 'guy2' ? 2 : 3);
+          return next;
+        });
       }
 
       if (k.startsWith('Arrow')) e.preventDefault();
@@ -1043,7 +1055,11 @@ export default function PixelGame() {
                 <button
                   key={cid}
                   type="button"
-                  onClick={() => setSelectedCharacter(cid)}
+                  onClick={() => {
+                    soundRef.current?.tryStartMusic();
+                    soundRef.current?.play('charSelect', cid === 'guy1' ? 1 : cid === 'guy2' ? 2 : 3);
+                    setSelectedCharacter(cid);
+                  }}
                   className="flex flex-col items-center p-2 transition-transform active:scale-95"
                   style={{
                     ...pxNoSelect,
@@ -1172,7 +1188,10 @@ export default function PixelGame() {
 
           <button
             type="button"
-            onClick={() => setIsPaused(false)}
+            onClick={() => {
+              soundRef.current?.play('unpause');
+              setIsPaused(false);
+            }}
             style={{
               ...pxNoSelect,
               touchAction: 'manipulation',
@@ -1447,7 +1466,10 @@ export default function PixelGame() {
           >
             <button
               type="button"
-              onClick={() => setIsPaused(true)}
+              onClick={() => {
+              soundRef.current?.play('pause');
+              setIsPaused(true);
+            }}
               style={{
                 ...pxNoSelect,
                 touchAction: 'manipulation',
@@ -1476,9 +1498,11 @@ export default function PixelGame() {
                   const player = gameStateRef.current.player;
                   if (player.x < 200) {
                     resetPlayerAbilities(player);
-                    setSelectedCharacter((prev) =>
-                      prev === 'guy1' ? 'guy2' : prev === 'guy2' ? 'guy3' : 'guy1'
-                    );
+                    setSelectedCharacter((prev) => {
+                      const next = prev === 'guy1' ? 'guy2' : prev === 'guy2' ? 'guy3' : 'guy1';
+                      soundRef.current?.play('charSelect', next === 'guy1' ? 1 : next === 'guy2' ? 2 : 3);
+                      return next;
+                    });
                   }
                 }}
                 style={{
@@ -1799,7 +1823,12 @@ export default function PixelGame() {
           {gameScreen === 'playing' && (
             <button
               type="button"
-              onClick={() => setIsPaused((p) => !p)}
+              onClick={() =>
+                setIsPaused((p) => {
+                  soundRef.current?.play(p ? 'unpause' : 'pause');
+                  return !p;
+                })
+              }
               style={{
                 padding: '4px 8px',
                 fontSize: '6.5px',

@@ -292,10 +292,11 @@ export function updateGameEngine(
         state.chartBars.push({ height: finalH, color: isGreen ? 'green' : 'red' });
         state.chartResult = isGreen ? 'green' : 'red';
         state.chartComplete = true;
-        sound.play(isGreen ? 'powerup' : 'bossWarning');
+        sound.play(isGreen ? 'bullRun' : 'bearTrap');
       } else {
-        state.chartBars.push({ height, color: Math.random() > 0.48 ? 'green' : 'red' });
-        sound.play('coin');
+        const barGreen = Math.random() > 0.48;
+        state.chartBars.push({ height, color: barGreen ? 'green' : 'red' });
+        sound.play(barGreen ? 'chartTick' : 'chartTickRed', state.chartBars.length);
       }
     }
 
@@ -309,11 +310,12 @@ export function updateGameEngine(
         // GREEN CANDLE = BULL RUN FRENZY! (2x Score + Coin Magnet + +500 Bonus!)
         player.bullRunTimer = 10.0;
         addScore(500);
-        sound.play('celebration');
+        sound.play('overdrive');
         spawnFloatingText(state, player.x + 6, player.y - 12, 'BULL RUN! 2X!', '#4ADE80', 1.5);
       } else {
         // RED CANDLE = Escapable BEAR TRAP Ambush (instead of unfair Stage 1 wipe!)
         state.screenShake = 0.25;
+        sound.play('ambush');
         spawnFloatingText(state, player.x + 6, player.y - 12, 'BEAR TRAP!', '#EF4444', 1.4);
         for (const offset of [-42, 48]) {
           const sx = Math.max(60, Math.min(state.stageWidth - 100, player.x + offset));
@@ -336,11 +338,20 @@ export function updateGameEngine(
     return;
   }
 
-  // 2. Stage Start Countdown
+  // 2. Stage Start Countdown (3 -> 2 -> 1 -> FLIP! with synced arcade pips!)
   if (!state.gameStarted) {
+    const prevStartTimer = state.gameStartTimer;
     state.gameStartTimer += dt;
+    if (
+      (prevStartTimer <= 1.2 && state.gameStartTimer > 1.2) ||
+      (prevStartTimer < 1.8 && state.gameStartTimer >= 1.8) ||
+      (prevStartTimer < 2.4 && state.gameStartTimer >= 2.4)
+    ) {
+      sound.play('countdown');
+    }
     if (state.gameStartTimer >= 3.0) {
       state.gameStarted = true;
+      sound.play('countdownGo');
     }
   }
 
@@ -381,6 +392,7 @@ export function updateGameEngine(
 
       if (player.y >= 114 && state.flagRaiseProgress >= 1) {
         state.flagSlideComplete = true;
+        sound.play('rocketLaunch');
         sound.play('celebration');
         cb.vibrate(25);
         player.velocityX = 52;
@@ -782,7 +794,7 @@ export function updateGameEngine(
       player.invincibilityTimer = Math.max(player.invincibilityTimer, DASH_DURATION + 0.04);
       player.squashX = 1.28;
       player.squashY = 0.78;
-      sound.play('flip');
+      sound.play('dash');
       cb.vibrate(15);
 
       for (let i = 0; i < 8; i++) {
@@ -855,7 +867,7 @@ export function updateGameEngine(
       // Ground Turbo Sprint burst when pressing B on the ground!
       player.speedBoostTimer = 1.5;
       player.velocityX = (player.facingLeft ? -1 : 1) * PLAYER_SPEED * 1.75;
-      sound.play('flip');
+      sound.play('turboBoost');
     }
 
     if (player.isAirSliding) {
@@ -916,7 +928,7 @@ export function updateGameEngine(
       player.groundPoundRadius = Math.min(52, 26 + player.chargeLevel * 9);
       player.squashX = 0.76;
       player.squashY = 1.32;
-      sound.play('flip');
+      sound.play('slamDive');
     }
   }
 
@@ -1126,6 +1138,7 @@ export function updateGameEngine(
       if (p.type === 'crumble' && !p.crumbling) {
         p.crumbling = true;
         p.crumbleTimer = 0.45;
+        sound.play('crumbleShake');
       }
 
       if (!wasOnGround && landingSpeed > 80) {
@@ -1187,7 +1200,7 @@ export function updateGameEngine(
       state.hitStopTimer = 0.035;
       player.squashX = 1.35;
       player.squashY = 0.7;
-      sound.play('stomp');
+      sound.play('slamImpact');
       cb.vibrate(25);
 
       for (let i = 0; i < 18; i++) {
@@ -1279,6 +1292,16 @@ export function updateGameEngine(
     if (player.animationTimer >= frameDuration) {
       player.animationFrame = (player.animationFrame + 1) % 4;
       player.animationTimer -= frameDuration;
+      // Subtle grounded stride tap on contact frames (frame 1 & 3)
+      if (
+        (player.animationFrame === 1 || player.animationFrame === 3) &&
+        !player.isDashing &&
+        Math.abs(player.velocityX) > 45 &&
+        state.stageTime - state.lastFootstepTime > 0.16
+      ) {
+        state.lastFootstepTime = state.stageTime;
+        sound.play('footstep');
+      }
     }
   }
 
@@ -1319,7 +1342,7 @@ export function updateGameEngine(
       state.chartComplete = false;
       state.chartResult = '';
       state.portal.active = false;
-      sound.play('powerup');
+      sound.play('portalEnter');
       return;
     }
   }
@@ -1349,6 +1372,7 @@ export function updateGameEngine(
       const pts = 100 + (state.combo > 1 ? Math.min(400, state.combo * 35) : 0);
       addScore(pts);
       if (state.combo >= 5 && state.combo % 5 === 0) {
+        sound.play('comboUp');
         spawnFloatingText(state, coin.x, coin.y - 6, `X${state.combo} COMBO!`, '#FDE047');
       }
 
@@ -1374,7 +1398,7 @@ export function updateGameEngine(
       wg.collected = true;
       player.hasWaterGun = true;
       player.waterGunTimer = 18;
-      sound.play('powerup');
+      sound.play('waterPickup');
       cb.vibrate(15);
       addScore(500);
       spawnFloatingText(state, wg.x, wg.y - 8, 'WATER BLASTER!', '#38BDF8', 1.25);
@@ -1397,7 +1421,7 @@ export function updateGameEngine(
       if (enemy.alive && Math.abs(proj.x - enemy.x) < 12 && Math.abs(proj.y - enemy.y) < 12) {
         enemy.alive = false;
         proj.life = 0;
-        sound.play('stomp');
+        sound.play('splash');
         state.combo++;
         state.comboTimer = 3.2;
         const pts = 200 + (state.combo > 1 ? state.combo * 60 : 0);
@@ -1788,7 +1812,6 @@ function triggerQuestionBlock(
 ) {
   platform.used = true;
   platform.bounceOffset = 5;
-  sound.play('powerup');
   state.screenShake = 0.08;
 
   const roll = Math.random();
@@ -1797,11 +1820,13 @@ function triggerQuestionBlock(
     // DIAMOND OVERDRIVE HELMET!
     state.player.hasHelmet = true;
     state.player.helmetTimer = selectedChar === 'guy1' ? 12.5 : 10.0;
+    sound.play('overdrive');
     addScore(300);
     spawnFloatingText(state, platform.x + 8, platform.y - 10, 'OVERDRIVE!', '#22D3EE', 1.3);
     spawnEnemyDefeatBurst(state, platform.x, platform.y, '#22D3EE');
   } else if (roll < 0.62) {
     // 3× FLIP Token Stack!
+    sound.play('crateHit');
     for (let i = 0; i < 3; i++) {
       state.coins.push({
         x: platform.x + 4,
@@ -1817,13 +1842,16 @@ function triggerQuestionBlock(
     if ((state.currentStage === 5 || state.currentStage === 10) && !state.player.hasWaterGun) {
       state.player.hasWaterGun = true;
       state.player.waterGunTimer = 20;
+      sound.play('waterPickup');
       spawnFloatingText(state, platform.x + 8, platform.y - 10, 'WATER BLASTER!', '#38BDF8', 1.3);
     } else {
+      sound.play('crateHit');
       addScore(350);
       spawnFloatingText(state, platform.x + 8, platform.y - 10, 'AIRDROP +350!', '#4ADE80');
     }
   } else {
     // Surprise FUD Bear-Bot Ambush!
+    sound.play('ambush');
     const dir = Math.random() > 0.5 ? 1 : -1;
     state.enemies.push({
       x: platform.x + 2,
