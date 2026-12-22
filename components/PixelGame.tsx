@@ -8,7 +8,6 @@ import {
   GAME_HEIGHT,
   GAME_WIDTH_BASE,
   JUMP_BUFFER,
-  STAGE_LORE,
 } from '../game/constants';
 import {
   createInitialGameState,
@@ -100,13 +99,10 @@ export default function PixelGame() {
   const [sfxEnabled, setSfxEnabled] = useState(true);
   const [scanlinesEnabled, setScanlinesEnabled] = useState(true);
   const [controlsDim, setControlsDim] = useState(false);
-  const [showStageSelect, setShowStageSelect] = useState(false);
 
   const [score, setScore] = useState(0);
   const [highScore, setHighScore] = useState(0);
   const [bestStage, setBestStage] = useState(1);
-  const [selectedStartStage, setSelectedStartStage] = useState(1);
-  const [stageStarsMap, setStageStarsMap] = useState<Record<number, number>>({});
   const [currentStage, setCurrentStage] = useState(1);
   const [lives, setLives] = useState(3);
   const [deathCount, setDeathCount] = useState(0);
@@ -135,9 +131,6 @@ export default function PixelGame() {
   const livesRef = useRef(3);
   const highScoreRef = useRef(0);
   const bestStageRef = useRef(1);
-  const stageStarsRef = useRef<Record<number, number>>({});
-  const startStageRef = useRef(1);
-  const showStageSelectRef = useRef(false);
   const scanlinesRef = useRef(true);
   const touchModeRef = useRef(true);
 
@@ -160,56 +153,38 @@ export default function PixelGame() {
     bestStageRef.current = bestStage;
   }, [bestStage]);
   useEffect(() => {
-    startStageRef.current = selectedStartStage;
-  }, [selectedStartStage]);
-  useEffect(() => {
-    showStageSelectRef.current = showStageSelect;
-  }, [showStageSelect]);
-  useEffect(() => {
     scanlinesRef.current = scanlinesEnabled;
   }, [scanlinesEnabled]);
   useEffect(() => {
     touchModeRef.current = isTouchMode;
   }, [isTouchMode]);
 
-  // Persist records & per-stage 3-Star ratings
-  const persistProgress = useCallback(
-    (runScore: number, stageReached: number, clearedStage?: number, earnedStars?: number) => {
-      if (runScore > highScoreRef.current) {
-        highScoreRef.current = runScore;
-        setHighScore(runScore);
-        setIsNewRecord(true);
-        try {
-          localStorage.setItem('flipprx_highscore', String(runScore));
-        } catch {}
-      }
-      if (stageReached > bestStageRef.current) {
-        bestStageRef.current = stageReached;
-        setBestStage(stageReached);
-        try {
-          localStorage.setItem('flipprx_beststage', String(stageReached));
-        } catch {}
-      }
-      if (clearedStage && earnedStars && earnedStars > (stageStarsRef.current[clearedStage] || 0)) {
-        const nextMap = { ...stageStarsRef.current, [clearedStage]: Math.min(3, earnedStars) };
-        stageStarsRef.current = nextMap;
-        setStageStarsMap(nextMap);
-        try {
-          localStorage.setItem('flipprx_stage_stars', JSON.stringify(nextMap));
-        } catch {}
-      }
-    },
-    []
-  );
+  // Persist records helper
+  const persistProgress = useCallback((runScore: number, stageReached: number) => {
+    if (runScore > highScoreRef.current) {
+      highScoreRef.current = runScore;
+      setHighScore(runScore);
+      setIsNewRecord(true);
+      try {
+        localStorage.setItem('flipprx_highscore', String(runScore));
+      } catch {}
+    }
+    if (stageReached > bestStageRef.current) {
+      bestStageRef.current = stageReached;
+      setBestStage(stageReached);
+      try {
+        localStorage.setItem('flipprx_beststage', String(stageReached));
+      } catch {}
+    }
+  }, []);
 
-  // Load saved records, 3-Star ratings, audio/control preferences & initialize SoundManager
+  // Load saved records, audio/control preferences & initialize SoundManager
   useEffect(() => {
     let savedMusic = true;
     let savedSfx = true;
     try {
       const savedHi = parseInt(localStorage.getItem('flipprx_highscore') || '0', 10);
       const savedStage = parseInt(localStorage.getItem('flipprx_beststage') || '1', 10);
-      const savedStarsRaw = localStorage.getItem('flipprx_stage_stars');
       const savedDim = localStorage.getItem('flipprx_controls_dim');
       const mPref = localStorage.getItem('flipprx_music');
       const sPref = localStorage.getItem('flipprx_sfx');
@@ -221,16 +196,6 @@ export default function PixelGame() {
         const clamped = Math.min(10, savedStage);
         setBestStage(clamped);
         bestStageRef.current = clamped;
-      }
-      if (savedStarsRaw) {
-        const parsed = JSON.parse(savedStarsRaw) as Record<string, number>;
-        const clean: Record<number, number> = {};
-        for (let st = 1; st <= 10; st++) {
-          const val = Number(parsed[String(st)]);
-          if (!isNaN(val) && val >= 1 && val <= 3) clean[st] = Math.floor(val);
-        }
-        stageStarsRef.current = clean;
-        setStageStarsMap(clean);
       }
       if (savedDim === '1') setControlsDim(true);
       if (mPref === '0') {
@@ -326,9 +291,6 @@ export default function PixelGame() {
       if (screenRef.current === 'playing') {
         setIsPaused((p) => !p);
         win.__flipprxBackHandled = true;
-      } else if (showStageSelectRef.current) {
-        setShowStageSelect(false);
-        win.__flipprxBackHandled = true;
       } else if (screenRef.current === 'gameover') {
         setGameScreen('title');
         win.__flipprxBackHandled = true;
@@ -388,21 +350,17 @@ export default function PixelGame() {
     });
   }, []);
 
-  // Start / Restart Run Action (Supports Stage Select!)
-  const startNewRun = useCallback((stageOverride?: number) => {
-    const startStg =
-      typeof stageOverride === 'number'
-        ? Math.max(1, Math.min(10, stageOverride))
-        : Math.max(1, Math.min(bestStageRef.current, startStageRef.current));
+  // Start / Restart Run Action (Classic Arcade Progression — Always Starts at Stage 1!)
+  const startNewRun = useCallback(() => {
     soundRef.current?.tryStartMusic();
     soundRef.current?.setMusicMood('normal');
     const state = gameStateRef.current;
     state.score = 0;
     state.keys = {};
-    loadStageIntoState(state, spatialGridRef.current, startStg);
+    loadStageIntoState(state, spatialGridRef.current, 1);
 
     setScore(0);
-    setCurrentStage(startStg);
+    setCurrentStage(1);
     setLives(3);
     livesRef.current = 3;
     waterGunSecsRef.current = 0;
@@ -413,7 +371,6 @@ export default function PixelGame() {
     setDeathCount(0);
     setGameWon(false);
     setIsNewRecord(false);
-    setShowStageSelect(false);
     setIsPaused(false);
     setGameScreen('playing');
   }, []);
@@ -529,9 +486,9 @@ export default function PixelGame() {
             sound,
             {
               onScoreChange: (newScore) => setScore(newScore),
-              onStageAdvance: (nextStage, clearedStage, earnedStars) => {
+              onStageAdvance: (nextStage) => {
                 setCurrentStage(nextStage);
-                persistProgress(state.score, nextStage, clearedStage, earnedStars);
+                persistProgress(state.score, nextStage);
               },
               onPlayerLoseLife: () => {
                 setDeathCount((d) => d + 1);
@@ -547,9 +504,9 @@ export default function PixelGame() {
                   setLives(nextLives);
                 }
               },
-              onGameWin: (earnedStars) => {
+              onGameWin: () => {
                 setGameWon(true);
-                persistProgress(state.score, 10, 10, earnedStars);
+                persistProgress(state.score, 10);
                 setGameScreen('gameover');
               },
               vibrate: (ms) => {
@@ -1175,164 +1132,24 @@ export default function PixelGame() {
             </div>
           </div>
 
-          {/* Tactile Start & Stage Select Row */}
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => startNewRun()}
-              className="px-5 py-2.5 transition-transform active:scale-95"
-              style={{
-                ...pxNoSelect,
-                touchAction: 'manipulation',
-                background: '#22C55E',
-                color: '#052E16',
-                border: '2px solid #86EFAC',
-                fontSize: 'clamp(8.5px, 1.7vw, 11px)',
-                letterSpacing: '2px',
-                animation: 'startPulse 1.8s ease-in-out infinite',
-              }}
-            >
-              {selectedStartStage > 1 ? `▶ STAGE ${selectedStartStage}` : '▶ PLAY GAME'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowStageSelect(true)}
-              className="px-3 py-2.5 transition-transform active:scale-95"
-              style={{
-                ...pxNoSelect,
-                touchAction: 'manipulation',
-                background: 'rgba(15, 23, 42, 0.92)',
-                color: '#FDE047',
-                border: '2px solid #FACC15',
-                fontSize: 'clamp(7px, 1.4vw, 9px)',
-                letterSpacing: '1px',
-              }}
-            >
-              STAGES
-            </button>
-          </div>
-
-          {/* === STAGE SELECT & 3-STAR PROGRESS DRAWER === */}
-          {showStageSelect && (
-            <div
-              className="absolute inset-0 z-40 flex flex-col items-center justify-center px-3 py-2 overflow-y-auto"
-              style={{ background: 'rgba(5, 8, 18, 0.95)' }}
-            >
-              <div
-                style={{
-                  color: '#FDE047',
-                  fontSize: 'clamp(9px, 2vw, 12px)',
-                  letterSpacing: '2px',
-                  marginBottom: '4px',
-                }}
-              >
-                SELECT STAGE
-              </div>
-              <div
-                style={{
-                  color: '#94A3B8',
-                  fontSize: '5.5px',
-                  letterSpacing: '1px',
-                  marginBottom: '10px',
-                }}
-              >
-                UNLOCKED: {bestStage}/10 • ★{' '}
-                {Object.values(stageStarsMap).reduce((a, b) => a + b, 0)}/30
-              </div>
-
-              <div className="grid grid-cols-5 gap-1.5 w-full max-w-md mb-3">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((stg) => {
-                  const unlocked = stg <= bestStage;
-                  const active = stg === selectedStartStage;
-                  const stars = stageStarsMap[stg] || 0;
-                  const isBoss = stg === 5 || stg === 10;
-                  const lore = STAGE_LORE[stg];
-
-                  return (
-                    <button
-                      key={stg}
-                      type="button"
-                      disabled={!unlocked}
-                      onClick={() => {
-                        setSelectedStartStage(stg);
-                        startNewRun(stg);
-                      }}
-                      className="flex flex-col items-center justify-center p-1.5 transition-transform active:scale-95"
-                      style={{
-                        ...pxNoSelect,
-                        touchAction: 'manipulation',
-                        opacity: unlocked ? 1 : 0.4,
-                        background: active
-                          ? 'rgba(34, 197, 94, 0.2)'
-                          : unlocked
-                            ? 'rgba(15, 23, 42, 0.92)'
-                            : 'rgba(15, 23, 42, 0.5)',
-                        border: `2px solid ${
-                          active
-                            ? '#4ADE80'
-                            : isBoss && unlocked
-                              ? '#EF4444'
-                              : unlocked
-                                ? '#334155'
-                                : '#1E293B'
-                        }`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: '8px',
-                          color: isBoss ? '#FCA5A5' : unlocked ? '#FFFFFF' : '#64748B',
-                        }}
-                      >
-                        {stg}
-                        {isBoss ? '!' : ''}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '4.2px',
-                          color: '#94A3B8',
-                          marginTop: '2px',
-                          textAlign: 'center',
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        {lore ? lore.title.split(' ')[0] : `STG ${stg}`}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '6px',
-                          marginTop: '2px',
-                          color: stars > 0 ? '#FDE047' : '#334155',
-                          letterSpacing: '0.5px',
-                        }}
-                      >
-                        {'★'.repeat(stars)}
-                        {'☆'.repeat(3 - stars)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowStageSelect(false)}
-                style={{
-                  ...pxNoSelect,
-                  touchAction: 'manipulation',
-                  padding: '7px 16px',
-                  background: 'rgba(15, 23, 42, 0.9)',
-                  color: '#E2E8F0',
-                  border: '2px solid #64748B',
-                  fontSize: '7px',
-                  letterSpacing: '1.5px',
-                }}
-              >
-                BACK
-              </button>
-            </div>
-          )}
+          {/* Tactile Start Button */}
+          <button
+            type="button"
+            onClick={startNewRun}
+            className="px-6 py-2.5 transition-transform active:scale-95"
+            style={{
+              ...pxNoSelect,
+              touchAction: 'manipulation',
+              background: '#22C55E',
+              color: '#052E16',
+              border: '2px solid #86EFAC',
+              fontSize: 'clamp(9px, 1.8vw, 12px)',
+              letterSpacing: '2px',
+              animation: 'startPulse 1.8s ease-in-out infinite',
+            }}
+          >
+            ▶ PLAY GAME
+          </button>
         </div>
       )}
 
@@ -1552,7 +1369,7 @@ export default function PixelGame() {
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={() => startNewRun(gameWon ? 1 : currentStage)}
+              onClick={startNewRun}
               style={{
                 ...pxNoSelect,
                 touchAction: 'manipulation',
@@ -1564,7 +1381,7 @@ export default function PixelGame() {
                 letterSpacing: '1.5px',
               }}
             >
-              {gameWon ? 'PLAY AGAIN' : `RETRY STG ${currentStage}`}
+              PLAY AGAIN
             </button>
 
             <button
