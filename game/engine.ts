@@ -3,6 +3,7 @@ import { damageBoss, resetBossOnPlayerDeath, spawnFloatingText, updateBoss } fro
 import {
   AIR_FRICTION,
   BOUNCE_PAD_VELOCITY,
+  CHARACTERS,
   COYOTE_TIME,
   DASH_COOLDOWN,
   DASH_DURATION,
@@ -221,9 +222,9 @@ export function loadStageIntoState(state: GameState, grid: SpatialGrid, stageNum
 
 export interface EngineCallbacks {
   onScoreChange: (newScore: number) => void;
-  onStageAdvance: (nextStage: number) => void;
+  onStageAdvance: (nextStage: number, clearedStage: number, earnedStars: number) => void;
   onPlayerLoseLife: () => void;
-  onGameWin: () => void;
+  onGameWin: (earnedStars: number) => void;
   vibrate: (ms: number) => void;
 }
 
@@ -475,14 +476,16 @@ export function updateGameEngine(
     state.shootJustPressed = false;
 
     if (state.celebrationTimer <= 0) {
+      const clearedStage = state.currentStage;
+      const earnedStars = state.stageStars;
       state.celebrating = false;
       state.speechBubble = null;
-      if (state.currentStage < 10) {
-        const nextStage = state.currentStage + 1;
+      if (clearedStage < 10) {
+        const nextStage = clearedStage + 1;
         loadStageIntoState(state, grid, nextStage);
-        cb.onStageAdvance(nextStage);
+        cb.onStageAdvance(nextStage, clearedStage, earnedStars);
       } else {
-        cb.onGameWin();
+        cb.onGameWin(earnedStars);
       }
     }
     return;
@@ -663,8 +666,26 @@ export function updateGameEngine(
       const targetVel = inputAxis * PLAYER_SPEED * speedMultiplier;
       const accel = (player.onGround ? PLAYER_ACCEL : PLAYER_ACCEL * 0.68) * accelMultiplier * dt;
       const diff = targetVel - player.velocityX;
-      // Dust puff when skidding / reversing direction on ground
-      if (player.onGround && Math.sign(inputAxis) !== Math.sign(player.velocityX) && Math.abs(player.velocityX) > 90) {
+      const prevVx = player.velocityX;
+      // Dust puff when starting a sprint from rest or skidding / reversing direction on ground
+      if (player.onGround && Math.abs(prevVx) < 8) {
+        for (let d = 0; d < 2; d++) {
+          state.particles.push({
+            x: player.x + (inputAxis > 0 ? 1 : 10),
+            y: player.y + 13,
+            vx: -inputAxis * (18 + d * 14),
+            vy: -12 - d * 8,
+            life: 0.2,
+            maxLife: 0.2,
+            color: '#CBD5E1',
+            size: 1,
+          });
+        }
+      } else if (
+        player.onGround &&
+        Math.sign(inputAxis) !== Math.sign(prevVx) &&
+        Math.abs(prevVx) > 90
+      ) {
         state.particles.push({
           x: player.x + 6,
           y: player.y + 13,
@@ -1111,6 +1132,19 @@ export function updateGameEngine(
         player.landingTimer = 0.12;
         player.squashX = 1.22;
         player.squashY = 0.8;
+        // Subtle twin landing dust puffs at boots!
+        for (const side of [-1, 1]) {
+          state.particles.push({
+            x: player.x + 6 + side * 4,
+            y: player.y + 13,
+            vx: side * (22 + Math.random() * 16),
+            vy: -12 - Math.random() * 10,
+            life: 0.22,
+            maxLife: 0.22,
+            color: '#CBD5E1',
+            size: 1,
+          });
+        }
         if (landingSpeed > 150) sound.play('land');
       }
       continue;
@@ -1258,7 +1292,7 @@ export function updateGameEngine(
       sound.play('checkpoint');
       cb.vibrate(18);
       addScore(500);
-      spawnFloatingText(state, cp.x, cp.y - 28, 'CHECKPOINT!', '#4ADE80', 1.3);
+      spawnFloatingText(state, cp.x, cp.y - 28, 'GRID FLIPPED!', '#4ADE80', 1.3);
       for (let i = 0; i < 14; i++) {
         const a = (Math.PI * 2 * i) / 14;
         state.particles.push({
@@ -1347,15 +1381,19 @@ export function updateGameEngine(
     }
   }
 
-  state.waterProjectiles = state.waterProjectiles.filter((proj) => {
+  // Update water projectiles in-place (zero-GC!)
+  let wpWrite = 0;
+  for (let i = 0; i < state.waterProjectiles.length; i++) {
+    const proj = state.waterProjectiles[i];
     proj.x += proj.vx * dt;
     proj.y += proj.vy * dt;
     proj.life -= dt;
 
-    if (proj.x < 0 || proj.x > state.stageWidth) return false;
+    if (proj.x < 0 || proj.x > state.stageWidth) continue;
 
     // Hit regular enemies
-    for (const enemy of state.enemies) {
+    for (let e = 0; e < state.enemies.length; e++) {
+      const enemy = state.enemies[e];
       if (enemy.alive && Math.abs(proj.x - enemy.x) < 12 && Math.abs(proj.y - enemy.y) < 12) {
         enemy.alive = false;
         proj.life = 0;
@@ -1385,8 +1423,11 @@ export function updateGameEngine(
       addScore(75);
     }
 
-    return proj.life > 0;
-  });
+    if (proj.life > 0) {
+      state.waterProjectiles[wpWrite++] = proj;
+    }
+  }
+  state.waterProjectiles.length = wpWrite;
 
   // 13. Update Regular Enemies (Using SpatialGrid + Broken Brick Check!)
   const activeLeft = state.camera.x - 220;
@@ -1673,7 +1714,7 @@ export function updateGameEngine(
       state,
       state.goalX + 4,
       Math.max(36, player.y - 6),
-      state.flagPoleBonus >= 1000 ? 'TOP! +1000!' : `+${state.flagPoleBonus}!`,
+      state.flagPoleBonus >= 1000 ? 'MAX FLIP! +1000!' : `FLIP +${state.flagPoleBonus}!`,
       '#FDE047',
       1.35
     );
@@ -1693,15 +1734,15 @@ export function updateGameEngine(
     }
   }
 
-  // 17. Signature FLIPPRX Speech Bubble ("WE FLIP" -> "WE FLIPPING!")
+  // 17. Signature FLIPPRX Speech Bubble (Hero-Specific Quips -> "WE FLIPPING!")
   if (state.speechCooldown > 0) state.speechCooldown -= dt;
+  const heroQuips = CHARACTERS[selectedChar].quips;
   if (state.speechBubble) {
     state.speechBubble.timer -= dt;
     if (state.speechBubble.timer <= 0) {
       if (state.speechBubble.phraseIndex < 2) {
         state.speechBubble.phraseIndex++;
-        const phrases = ['we flip', 'we flip', 'we Flipping'];
-        state.speechBubble.text = phrases[state.speechBubble.phraseIndex];
+        state.speechBubble.text = heroQuips[state.speechBubble.phraseIndex];
         state.speechBubble.timer = 0.75;
       } else {
         state.speechBubble = null;
@@ -1710,7 +1751,7 @@ export function updateGameEngine(
     }
   } else if (state.speechCooldown <= 0 && (Math.abs(player.velocityX) > 25 || !player.onGround)) {
     if (Math.random() < 0.012) {
-      state.speechBubble = { text: 'we flip', timer: 0.75, phraseIndex: 0 };
+      state.speechBubble = { text: heroQuips[0], timer: 0.75, phraseIndex: 0 };
     }
   }
 
@@ -1753,14 +1794,14 @@ function triggerQuestionBlock(
   const roll = Math.random();
 
   if (roll < 0.22) {
-    // RESTORED: STAR HELMET INVINCIBILITY!
+    // DIAMOND OVERDRIVE HELMET!
     state.player.hasHelmet = true;
     state.player.helmetTimer = selectedChar === 'guy1' ? 12.5 : 10.0;
     addScore(300);
-    spawnFloatingText(state, platform.x + 8, platform.y - 10, 'STAR HELMET!', '#FDE047', 1.3);
-    spawnEnemyDefeatBurst(state, platform.x, platform.y, '#FACC15');
+    spawnFloatingText(state, platform.x + 8, platform.y - 10, 'OVERDRIVE!', '#22D3EE', 1.3);
+    spawnEnemyDefeatBurst(state, platform.x, platform.y, '#22D3EE');
   } else if (roll < 0.62) {
-    // 3× Coin Stack!
+    // 3× FLIP Token Stack!
     for (let i = 0; i < 3; i++) {
       state.coins.push({
         x: platform.x + 4,
@@ -1770,19 +1811,19 @@ function triggerQuestionBlock(
       });
       state.totalCoinsThisStage++;
     }
-    spawnFloatingText(state, platform.x + 8, platform.y - 10, '3X COINS!', '#FFD700');
+    spawnFloatingText(state, platform.x + 8, platform.y - 10, '3X FLIP!', '#4ADE80');
   } else if (roll < 0.85) {
-    // Bonus Water Gun refill on Boss Stages or +350 Gold Jackpot!
+    // Bonus Water Gun refill on Boss Stages or +350 Bull Drop!
     if ((state.currentStage === 5 || state.currentStage === 10) && !state.player.hasWaterGun) {
       state.player.hasWaterGun = true;
       state.player.waterGunTimer = 20;
       spawnFloatingText(state, platform.x + 8, platform.y - 10, 'WATER BLASTER!', '#38BDF8', 1.3);
     } else {
       addScore(350);
-      spawnFloatingText(state, platform.x + 8, platform.y - 10, '+350 BONUS!', '#4ADE80');
+      spawnFloatingText(state, platform.x + 8, platform.y - 10, 'AIRDROP +350!', '#4ADE80');
     }
   } else {
-    // Surprise Goomba!
+    // Surprise FUD Bear-Bot Ambush!
     const dir = Math.random() > 0.5 ? 1 : -1;
     state.enemies.push({
       x: platform.x + 2,
@@ -1794,7 +1835,7 @@ function triggerQuestionBlock(
       initialPushX: dir * 55,
       patrolTimer: 2,
     });
-    spawnFloatingText(state, platform.x + 8, platform.y - 10, 'AMBUSH!', '#EF4444');
+    spawnFloatingText(state, platform.x + 8, platform.y - 10, 'BEAR AMBUSH!', '#EF4444');
   }
 }
 
@@ -1809,7 +1850,7 @@ function spawnBrickDebris(state: GameState, x: number, y: number) {
       vy: Math.sin(a) * spd - 45,
       life: 0.5,
       maxLife: 0.5,
-      color: i % 2 === 0 ? '#EF4444' : '#991B1B',
+      color: i % 3 === 0 ? '#38BDF8' : i % 2 === 0 ? '#94A3B8' : '#FACC15',
     });
   }
 }

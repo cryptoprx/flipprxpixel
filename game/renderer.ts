@@ -1,5 +1,6 @@
 import { renderBossHUD, renderBossWorld } from './bosses';
-import { BIOMES, CHARACTERS, GAME_HEIGHT } from './constants';
+import { BIOMES, CHARACTERS, DASH_COOLDOWN, GAME_HEIGHT, STAGE_LORE } from './constants';
+import { SpatialGrid } from './spatialGrid';
 import { drawPixelText, getTileAtlas, measurePixelText } from './tileAtlas';
 import { BiomeId, CharacterId, GameState } from './types';
 
@@ -68,6 +69,7 @@ function drawSpriteFrame(
 export function renderGame(
   ctx: CanvasRenderingContext2D,
   state: GameState,
+  grid: SpatialGrid,
   gameWidth: number,
   selectedChar: CharacterId,
   lives: number,
@@ -128,68 +130,164 @@ export function renderGame(
 
   ctx.translate(-camX, -camY);
 
-  // Parallax Clouds (O(viewport) infinite coverage across all stage lengths!)
+  // Parallax Synth Clouds & Floating FLIPPRX Sky-Drones (O(viewport) infinite coverage!)
   {
     const shift = Math.floor(camX * 0.14);
     const startI = Math.max(0, Math.floor((shift - 36) / 92));
     const endI = Math.ceil((shift + gameWidth + 36) / 92);
     for (let i = startI; i <= endI; i++) {
       const drawX = camX + (i * 92 + 16 - shift);
-      const cy = 10 + (i % 4) * 9;
-      ctx.drawImage(bTiles.cloud, drawX, cy);
+      const cy = 11 + (i % 4) * 8;
+      if (i % 3 === 1) {
+        // Sleek pixel Sky-Blimp / Data Drone with blinking neon beacon
+        const bob = Math.round(Math.sin(now / 360 + i));
+        const dy = cy + 2 + bob;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(drawX + 3, dy, 18, 7);
+        ctx.fillRect(drawX + 1, dy + 2, 22, 3);
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(drawX + 4, dy + 1, 16, 5);
+        ctx.fillStyle = biome.chartLineColor;
+        ctx.fillRect(drawX + 5, dy + 3, 14, 1);
+        ctx.fillStyle = Math.floor(now / 260 + i) % 2 === 0 ? '#FDE047' : '#FFFFFF';
+        ctx.fillRect(drawX + 18, dy + 2, 2, 2);
+      } else {
+        ctx.drawImage(bTiles.cloud, drawX, cy);
+      }
     }
   }
 
-  // Parallax Mountains
+  // Far Parallax: Pixel City Skyline Towers & Live Horizon Market Chart Line!
   {
     const shift = Math.floor(camX * 0.24);
-    const startI = Math.max(0, Math.floor((shift - 40) / 106));
-    const endI = Math.ceil((shift + gameWidth + 40) / 106);
-    for (let i = startI; i <= endI; i++) {
-      const mx = camX + (i * 106 + 42 - shift);
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(mx - 17, 90, 34, 60);
-      ctx.fillRect(mx - 13, 82, 26, 8);
-      ctx.fillRect(mx - 9, 74, 18, 8);
+    const startI = Math.max(0, Math.floor((shift - 48) / 48));
+    const endI = Math.ceil((shift + gameWidth + 48) / 48);
+    const blink = Math.floor(now / 420) % 2 === 0;
 
+    // 1. Subtle Glowing Horizon Market Chart Line behind skyscrapers
+    ctx.fillStyle = biome.chartLineColor;
+    for (let i = startI; i <= endI; i++) {
+      const x1 = camX + (i * 48 - shift);
+      const y1 = 84 - ((i * 19 + 7) % 26);
+      const y2 = 84 - (((i + 1) * 19 + 7) % 26);
+      const steps = 12;
+      for (let s = 0; s < steps; s++) {
+        const lx = Math.floor(x1 + (s * 48) / steps);
+        const ly = Math.floor(y1 + ((y2 - y1) * s) / steps);
+        ctx.fillRect(lx, ly, 4, 1);
+      }
+      // Mini candlestick bar peak marker at vertex
+      ctx.fillRect(x1, y1 - 3, 2, 7);
+    }
+
+    // 2. Skyline Towers / Chart-Peak Monoliths (replaces Mario round mountains!)
+    for (let i = startI; i <= endI; i++) {
+      const bx = camX + (i * 48 + 4 - shift);
+      const bW = 20 + (i % 3) * 6;
+      const bH = 44 + ((i * 17) % 34);
+      const topY = 136 - bH;
+
+      // Dark silhouette & trim
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(bx - 1, topY - 1, bW + 2, bH + 2);
       ctx.fillStyle = biome.mountainMain;
-      ctx.fillRect(mx - 16, 90, 32, 60);
-      ctx.fillRect(mx - 12, 82, 24, 8);
-      ctx.fillRect(mx - 8, 74, 16, 8);
-
+      ctx.fillRect(bx, topY, bW, bH);
+      // Glowing roof ledge
       ctx.fillStyle = biome.mountainCap;
-      ctx.fillRect(mx - 6, 74, 12, 4);
-      ctx.fillRect(mx - 8, 78, 4, 2);
-      ctx.fillRect(mx + 4, 78, 4, 2);
+      ctx.fillRect(bx, topY, bW, 2);
+
+      // Rooftop antenna + blinking beacon on alternating towers
+      if (i % 2 === 0) {
+        const ax = bx + Math.floor(bW / 2);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(ax - 1, topY - 9, 3, 9);
+        ctx.fillStyle = biome.mountainCap;
+        ctx.fillRect(ax, topY - 8, 1, 8);
+        ctx.fillStyle = blink ? biome.chartLineColor : '#FDE047';
+        ctx.fillRect(ax - 1, topY - 10, 3, 2);
+      }
+
+      // Crisp lit pixel office/server windows
+      for (let wy = topY + 5; wy < 120; wy += 6) {
+        for (let wx = bx + 3; wx < bx + bW - 4; wx += 5) {
+          const litHash = (i * 7 + wx * 3 + wy) % 5;
+          if (litHash === 0) continue;
+          ctx.fillStyle = litHash === 1 ? biome.windowAlt : biome.windowLit;
+          ctx.fillRect(wx, wy, 2, 3);
+        }
+      }
     }
   }
 
-  // Parallax Hills
+  // Mid Parallax: Urban Rooftops & Neon FLIPPRX Billboards (replaces Mario green hills!)
   {
-    const shift = Math.floor(camX * 0.42);
-    const startI = Math.max(0, Math.floor((shift - 40) / 68));
-    const endI = Math.ceil((shift + gameWidth + 40) / 68);
+    const shift = Math.floor(camX * 0.44);
+    const startI = Math.max(0, Math.floor((shift - 48) / 72));
+    const endI = Math.ceil((shift + gameWidth + 48) / 72);
     for (let i = startI; i <= endI; i++) {
-      const hx = camX + (i * 68 + 28 - shift);
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(hx - 17, 110, 34, 42);
-      ctx.fillRect(hx - 13, 106, 26, 4);
+      const hx = camX + (i * 72 + 12 - shift);
+      const rw = 34 + (i % 2) * 10;
+      const rh = 28 + (i % 3) * 8;
+      const topY = 138 - rh;
 
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(hx - 1, topY - 1, rw + 2, rh + 2);
       ctx.fillStyle = biome.hillMain;
-      ctx.fillRect(hx - 16, 110, 32, 42);
-      ctx.fillRect(hx - 12, 106, 24, 4);
+      ctx.fillRect(hx, topY, rw, rh);
+      ctx.fillStyle = biome.mountainCap;
+      ctx.fillRect(hx, topY, rw, 1);
+
+      // Neon rooftop billboard every 2nd building
+      if (i % 2 === 0) {
+        const signW = 24;
+        const signH = 9;
+        const sx = hx + Math.floor((rw - signW) / 2);
+        const sy = topY - signH - 3;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(sx + 3, topY - 3, 2, 3);
+        ctx.fillRect(sx + signW - 5, topY - 3, 2, 3);
+        ctx.fillRect(sx - 1, sy - 1, signW + 2, signH + 2);
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(sx, sy, signW, signH);
+        ctx.fillStyle = biome.chartLineColor;
+        ctx.fillRect(sx, sy, signW, 1);
+        ctx.fillRect(sx, sy + signH - 1, signW, 1);
+        const tag = i % 4 === 0 ? 'FLIP' : 'BULL';
+        drawPixelText(
+          ctx,
+          tag,
+          sx + Math.floor(signW / 2),
+          sy + 2,
+          i % 4 === 0 ? '#FDE047' : biome.chartLineColor,
+          1,
+          'center',
+          false
+        );
+      }
     }
   }
 
-  // Foreground Bushes (Blitted from Atlas)
+  // Foreground Street Props (Mini Chart Billboards, Cyber Bollards, Server Boxes — Blitted from Atlas!)
   {
     const shift = Math.floor(camX * 0.72);
-    const startI = Math.max(0, Math.floor((shift - 30) / 54));
-    const endI = Math.ceil((shift + gameWidth + 30) / 54);
+    const startI = Math.max(0, Math.floor((shift - 30) / 68));
+    const endI = Math.ceil((shift + gameWidth + 30) / 68);
     for (let i = startI; i <= endI; i++) {
-      const bx = camX + (i * 54 + 10 - shift);
-      ctx.drawImage(bTiles.bush[i % 3], bx, 114);
+      const bx = camX + (i * 68 + 10 - shift);
+      ctx.drawImage(bTiles.bush[i % 3], bx, 112);
     }
+  }
+
+  // Atmospheric Depth Haze separating background skyline from playable foreground (pro contrast pop!)
+  {
+    const hazeByBiome: Record<BiomeId, string> = {
+      day: 'rgba(12, 42, 62, 0.27)',
+      sunset: 'rgba(42, 14, 38, 0.24)',
+      night: 'rgba(6, 10, 28, 0.28)',
+      volcano: 'rgba(26, 6, 12, 0.24)',
+    };
+    ctx.fillStyle = hazeByBiome[state.biome];
+    ctx.fillRect(camX, camY, gameWidth, GAME_HEIGHT);
   }
 
   // Boss Arena Torches / Pillars (Visual Landmark for Stage 5 & Stage 10 Arenas!)
@@ -216,13 +314,14 @@ export function renderGame(
     }
   }
 
-  // 4. Platforms (Viewport-Culled Single-Blit Tiles!)
+  // 4. Platforms (O(viewport) SpatialGrid-indexed Single-Blit Tiles — skips scanning 1000+ off-screen blocks!)
   const cullLeft = camX - 24;
   const cullRight = camX + gameWidth + 24;
   const qShimmer = Math.floor(now / 150) % 3;
+  const visiblePlatforms = grid.query(cullLeft, cullRight);
 
-  for (let i = 0; i < state.platforms.length; i++) {
-    const p = state.platforms[i];
+  for (let i = 0; i < visiblePlatforms.length; i++) {
+    const p = visiblePlatforms[i];
     if (p.broken) continue;
     if (p.x + p.width < cullLeft || p.x > cullRight) continue;
 
@@ -245,6 +344,13 @@ export function renderGame(
         ctx.drawImage(p.used ? sTiles.used : sTiles.question[qShimmer], px, py);
         break;
       case 'pipe_top_l':
+        // Slender trading candlestick wick rising behind the hero above the flat flush top!
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(px + 14, py - 9, 4, 10);
+        ctx.fillStyle = biome.pipeLight;
+        ctx.fillRect(px + 15, py - 8, 2, 8);
+        ctx.fillStyle = biome.wickGlow;
+        ctx.fillRect(px + 15, py - 8, 2, 2);
         ctx.drawImage(bTiles.pipe_top_l, px, py);
         break;
       case 'pipe_top_r':
@@ -292,110 +398,165 @@ export function renderGame(
     }
   }
 
-  // 5. Mid-Stage Checkpoint Flags
+  // 5. Mid-Stage Red-to-Green FLIP Beacons (Checkpoints!)
   for (let c = 0; c < state.checkpoints.length; c++) {
     const cp = state.checkpoints[c];
     if (cp.x + 16 >= cullLeft && cp.x - 8 <= cullRight) {
       const cpx = Math.floor(cp.x);
       const cpy = Math.floor(cp.y - 24);
-      // Pole
+      const pulse = Math.floor(now / 180 + c) % 2 === 0;
+      // Sleek cyber pylon base & post
       ctx.fillStyle = '#000000';
-      ctx.fillRect(cpx - 1, cpy, 4, 24);
-      ctx.fillStyle = cp.activated ? '#FACC15' : '#94A3B8';
-      ctx.fillRect(cpx, cpy + 1, 2, 23);
-      // Finial orb
+      ctx.fillRect(cpx - 3, cpy + 21, 8, 3);
+      ctx.fillRect(cpx - 1, cpy, 4, 22);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(cpx - 2, cpy + 22, 6, 1);
+      ctx.fillStyle = cp.activated ? '#4ADE80' : '#64748B';
+      ctx.fillRect(cpx, cpy + 1, 2, 21);
+
+      // Top status emitter orb
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(cpx - 2, cpy - 3, 6, 4);
+      ctx.fillStyle = cp.activated ? (pulse ? '#FEF08A' : '#4ADE80') : pulse ? '#EF4444' : '#991B1B';
+      ctx.fillRect(cpx - 1, cpy - 2, 4, 2);
+
+      // Holographic Flip Panel (Red ↓ BEAR -> Flips to Neon Green ↑ BULL!)
+      const bob = cp.activated ? Math.round(Math.sin(now / 150 + c)) : 0;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(cpx + 2, cpy + 1 + bob, 11, 10);
+      ctx.fillStyle = cp.activated ? '#14532D' : '#450A0A';
+      ctx.fillRect(cpx + 3, cpy + 2 + bob, 9, 8);
       ctx.fillStyle = cp.activated ? '#4ADE80' : '#EF4444';
-      ctx.fillRect(cpx - 1, cpy - 2, 4, 3);
-      // Pennant flag
-      const wave = cp.activated ? Math.round(Math.sin(now / 160 + c)) : 0;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(cpx + 2, cpy + 1 + wave, 11, 8);
-      ctx.fillStyle = cp.activated ? '#22C55E' : '#475569';
-      ctx.fillRect(cpx + 3, cpy + 2 + wave, 9, 6);
-      ctx.fillStyle = cp.activated ? '#FEF08A' : '#CBD5E1';
-      ctx.fillRect(cpx + 4, cpy + 4 + wave, 5, 2);
+      ctx.fillRect(cpx + 3, cpy + 2 + bob, 9, 1);
+      ctx.fillRect(cpx + 3, cpy + 9 + bob, 9, 1);
+      // Crisp directional arrow inside beacon screen
+      ctx.fillStyle = cp.activated ? '#FEF08A' : '#FCA5A5';
+      if (cp.activated) {
+        // Upward Bull Arrow ↑
+        ctx.fillRect(cpx + 7, cpy + 4 + bob, 1, 4);
+        ctx.fillRect(cpx + 6, cpy + 5 + bob, 3, 1);
+        ctx.fillRect(cpx + 5, cpy + 6 + bob, 5, 1);
+      } else {
+        // Downward Bear Arrow ↓
+        ctx.fillRect(cpx + 7, cpy + 4 + bob, 1, 4);
+        ctx.fillRect(cpx + 5, cpy + 6 + bob, 5, 1);
+        ctx.fillRect(cpx + 6, cpy + 7 + bob, 3, 1);
+      }
     }
   }
 
-  // 6. Grand 80px Goal Flagpole & Rising FLIPPRX Victory Banner!
+  // 6. Grand 80px FLIPPRX Bull Beacon Tower, Rising Victory Banner & Launch Rocket!
   const flagX = Math.floor(state.goalX);
   if (flagX + 26 >= cullLeft && flagX - 14 <= cullRight) {
     const poleTopY = 48;
     const pedestalY = 120;
     const bossLocked = !!(state.boss && state.boss.aiState !== 'dead');
-    const flagWave = Math.sin(now / 150) * 1.8;
+    const towerH = pedestalY - poleTopY;
+    const flipFillH = state.celebrating ? Math.floor(towerH * state.flagRaiseProgress) : 0;
 
-    // Gleaming Tall Flagpole Shaft (y = 48..120)
+    // Cyber-Chart Tower Spine (Flips from Red/Slate to glowing Emerald Green as hero activates it!)
     ctx.fillStyle = '#000000';
-    ctx.fillRect(flagX - 1, poleTopY - 1, 4, pedestalY - poleTopY + 2);
-    ctx.fillStyle = bossLocked ? '#475569' : '#CBD5E1';
-    ctx.fillRect(flagX, poleTopY, 2, pedestalY - poleTopY);
-    if (!bossLocked) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(flagX, poleTopY, 1, pedestalY - poleTopY);
+    ctx.fillRect(flagX - 2, poleTopY - 1, 6, towerH + 2);
+    ctx.fillStyle = bossLocked ? '#450A0A' : '#1E293B';
+    ctx.fillRect(flagX - 1, poleTopY, 4, towerH);
+    ctx.fillStyle = bossLocked ? '#EF4444' : '#38BDF8';
+    ctx.fillRect(flagX, poleTopY, 2, towerH);
+    if (flipFillH > 0) {
+      ctx.fillStyle = '#22C55E';
+      ctx.fillRect(flagX - 1, pedestalY - flipFillH, 4, flipFillH);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(flagX, pedestalY - flipFillH, 2, flipFillH);
+    }
+    // Horizontal energy rings along tower
+    for (let ry = poleTopY + 10; ry < pedestalY; ry += 14) {
+      ctx.fillStyle = state.celebrating && ry >= pedestalY - flipFillH ? '#4ADE80' : '#0F172A';
+      ctx.fillRect(flagX - 2, ry, 6, 2);
     }
 
-    // Carved Pedestal Base Block (y = 120..128)
+    // Armored Launch Pedestal Base (y = 120..128)
     ctx.fillStyle = '#000000';
-    ctx.fillRect(flagX - 5, pedestalY, 12, 8);
-    ctx.fillStyle = bossLocked ? '#334155' : '#B45309';
-    ctx.fillRect(flagX - 4, pedestalY + 1, 10, 6);
-    ctx.fillStyle = bossLocked ? '#64748B' : '#FACC15';
-    ctx.fillRect(flagX - 3, pedestalY + 1, 8, 2);
+    ctx.fillRect(flagX - 6, pedestalY, 14, 8);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(flagX - 5, pedestalY + 1, 12, 6);
+    ctx.fillStyle = bossLocked ? '#EF4444' : state.celebrating ? '#4ADE80' : '#FACC15';
+    ctx.fillRect(flagX - 4, pedestalY + 1, 10, 2);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(flagX - 3, pedestalY + 4, 8, 2);
 
-    // Crown Finial Orb at Top (y = 43..48)
+    // Crown Emitter Cap at Top (y = 43..48)
     ctx.fillStyle = '#000000';
-    ctx.fillRect(flagX - 2, poleTopY - 5, 6, 5);
+    ctx.fillRect(flagX - 3, poleTopY - 5, 8, 5);
     ctx.fillStyle = bossLocked
       ? '#EF4444'
       : state.celebrating && Math.floor(now / 90) % 2 === 0
-        ? '#FEF08A'
+        ? '#4ADE80'
         : '#FACC15';
-    ctx.fillRect(flagX - 1, poleTopY - 4, 4, 3);
+    ctx.fillRect(flagX - 2, poleTopY - 4, 6, 3);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(flagX - 1, poleTopY - 4, 1, 1);
+    ctx.fillRect(flagX - 1, poleTopY - 4, 2, 1);
 
     if (!state.celebrating) {
-      // Pre-clear Checkered / Boss-Sealed Rival Flag at Top (invites high pole-grab!)
+      // Pre-Flip Red Bear Signal Display at Top (invites high tower-grab to FLIP IT GREEN!)
       const fy = poleTopY + 2;
-      for (let row = 0; row < 3; row++) {
-        const waveOff = Math.round(flagWave * (row / 3));
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(flagX + 2 + waveOff, fy - 1 + row * 3, 13, 5);
-        for (let col = 0; col < 4; col++) {
-          const dark = (row + col) % 2 === 0;
-          ctx.fillStyle = bossLocked
-            ? dark
-              ? '#450A0A'
-              : '#EF4444'
-            : dark
-              ? '#0F172A'
-              : '#FFFFFF';
-          ctx.fillRect(flagX + 2 + col * 3 + waveOff, fy + row * 3, 3, 3);
-        }
-      }
+      const blink = Math.floor(now / 220) % 2 === 0;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(flagX + 3, fy - 1, 14, 11);
+      ctx.fillStyle = bossLocked ? '#450A0A' : '#1E293B';
+      ctx.fillRect(flagX + 4, fy, 12, 9);
+      ctx.fillStyle = bossLocked ? '#EF4444' : blink ? '#F97316' : '#EF4444';
+      ctx.fillRect(flagX + 4, fy, 12, 1);
+      ctx.fillRect(flagX + 4, fy + 8, 12, 1);
+      // Red Bear Down-Candle Graphic inside pre-flip holo-flag
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(flagX + 6, fy + 2, 2, 3);
+      ctx.fillRect(flagX + 9, fy + 3, 2, 4);
+      ctx.fillRect(flagX + 12, fy + 4, 2, 3);
+      ctx.fillStyle = '#FCA5A5';
+      ctx.fillRect(flagX + 9, fy + 2, 1, 5);
     } else {
-      // Celebration: Hoist the Grand Emerald & Gold FLIPPRX Victory Banner up to the crown!
+      // Celebration: Hoist the Grand Emerald & Gold FLIPPRX Bull Banner!
       const bannerY = Math.floor(104 - state.flagRaiseProgress * 54);
       for (let col = 0; col < 5; col++) {
         const segWave = Math.round(Math.sin(now / 120 + col * 0.7) * (col > 0 ? 1.4 : 0.4));
-        const sx = flagX + 2 + col * 3;
+        const sx = flagX + 3 + col * 3;
         const sy = bannerY + segWave;
         ctx.fillStyle = '#000000';
         ctx.fillRect(sx, sy - 1, 4, 13);
-        // Gold top & bottom royal trim + emerald core
         ctx.fillStyle = '#FACC15';
         ctx.fillRect(sx, sy, 3, 2);
         ctx.fillRect(sx, sy + 9, 3, 2);
         ctx.fillStyle = col % 2 === 0 ? '#22C55E' : '#16A34A';
         ctx.fillRect(sx, sy + 2, 3, 7);
       }
-      // Golden 'F' / Star Crest in center of raised banner
+      // Golden 'F' Crest in center of raised FLIPPRX banner
       const crestWave = Math.round(Math.sin(now / 120 + 1.4));
       ctx.fillStyle = '#FEF08A';
-      ctx.fillRect(flagX + 6, bannerY + 3 + crestWave, 5, 1);
-      ctx.fillRect(flagX + 6, bannerY + 3 + crestWave, 2, 5);
-      ctx.fillRect(flagX + 6, bannerY + 5 + crestWave, 4, 1);
+      ctx.fillRect(flagX + 7, bannerY + 3 + crestWave, 5, 1);
+      ctx.fillRect(flagX + 7, bannerY + 3 + crestWave, 2, 5);
+      ctx.fillRect(flagX + 7, bannerY + 5 + crestWave, 4, 1);
+
+      // Mini Pixel FLIP Rocket blasting off from the tower crown once flipped!
+      if (state.flagRaiseProgress > 0.25) {
+        const rocketT = Math.max(0, state.celebrationElapsed - 0.12);
+        const rocketY = Math.floor(poleTopY - 8 - rocketT * rocketT * 68);
+        if (rocketY > -16) {
+          // Rocket flame exhaust
+          ctx.fillStyle = Math.floor(now / 60) % 2 === 0 ? '#FDE047' : '#38BDF8';
+          ctx.fillRect(flagX, rocketY + 8, 2, 5);
+          ctx.fillStyle = '#F97316';
+          ctx.fillRect(flagX - 1, rocketY + 8, 4, 2);
+          // Rocket nose & fins
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(flagX - 2, rocketY + 1, 6, 7);
+          ctx.fillRect(flagX - 3, rocketY + 5, 8, 3);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(flagX - 1, rocketY + 2, 4, 5);
+          ctx.fillStyle = '#4ADE80';
+          ctx.fillRect(flagX, rocketY, 2, 3);
+          ctx.fillRect(flagX - 2, rocketY + 5, 1, 2);
+          ctx.fillRect(flagX + 3, rocketY + 5, 1, 2);
+        }
+      }
     }
   }
 
@@ -475,7 +636,7 @@ export function renderGame(
     ctx.fillRect(wx, wy, 2, 1);
   }
 
-  // 10. Regular Enemies (Goomba, Directional Segmented Snake, Animated Ghost)
+  // 10. Regular Enemies (FUD Bear-Bot, Cyber Liquidation Viper, Rug Phantom Ghost)
   for (let i = 0; i < state.enemies.length; i++) {
     const enemy = state.enemies[i];
     if (!enemy.alive) continue;
@@ -485,48 +646,16 @@ export function renderGame(
     const ey = Math.floor(enemy.y);
 
     if (enemy.type === 'goomba') {
+      // Pre-Baked FUD BEAR-BOT (1 drawImage call + crisp contact shadow!)
       const walkCycle = Math.floor(now / 140) % 2;
       const eyOff = Math.floor(ey - Math.abs(Math.sin(now / 150)) * 0.6);
-
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(ex + 1, eyOff - 1, 10, 1);
-      ctx.fillRect(ex - 1, eyOff, 14, 12);
-      ctx.fillRect(ex, eyOff + 12, 12, 1);
-
-      // Mushroom cap
-      ctx.fillStyle = '#8B4513';
-      ctx.fillRect(ex, eyOff, 12, 6);
-      ctx.fillStyle = '#B45309';
-      ctx.fillRect(ex + 1, eyOff, 10, 2);
-      ctx.fillStyle = '#5C2D0C';
-      ctx.fillRect(ex + 1, eyOff + 4, 10, 2);
-
-      // Stem & angry face
-      ctx.fillStyle = '#FDE68A';
-      ctx.fillRect(ex + 2, eyOff + 6, 8, 5);
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(ex + 2, eyOff + 6, 3, 1);
-      ctx.fillRect(ex + 7, eyOff + 6, 3, 1);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(ex + 2, eyOff + 7, 3, 2);
-      ctx.fillRect(ex + 7, eyOff + 7, 3, 2);
-
-      ctx.fillStyle = '#000000';
-      const px = enemy.direction > 0 ? 1 : 0;
-      ctx.fillRect(ex + 3 + px, eyOff + 8, 1, 1);
-      ctx.fillRect(ex + 8 + px, eyOff + 8, 1, 1);
-      ctx.fillRect(ex + 4, eyOff + 10, 4, 1);
-
-      // Walking feet
-      ctx.fillStyle = '#451A03';
-      if (walkCycle === 0) {
-        ctx.fillRect(ex + 1, eyOff + 11, 3, 1);
-        ctx.fillRect(ex + 8, eyOff + 11, 3, 1);
-      } else {
-        ctx.fillRect(ex + 2, eyOff + 11, 3, 1);
-        ctx.fillRect(ex + 7, eyOff + 11, 3, 1);
-      }
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      ctx.fillRect(ex + 1, ey + 11, 10, 2);
+      const sprite =
+        enemy.direction >= 0 ? sTiles.bearBot.right[walkCycle] : sTiles.bearBot.left[walkCycle];
+      ctx.drawImage(sprite, ex - 1, eyOff - 2);
     } else if (enemy.type === 'snake') {
+      // LIQUIDATION VIPER (Neon Cyber-Serpent minion of Emperor Viper!)
       const wavePhase = enemy.waveOffset || 0;
       const dir = enemy.direction >= 0 ? 1 : -1;
       const headBaseX = dir > 0 ? ex + 7 : ex + 1;
@@ -540,9 +669,10 @@ export function renderGame(
 
         ctx.fillStyle = '#000000';
         ctx.fillRect(sx - 1, sy - 1, sw + 2, sh + 2);
-        ctx.fillStyle = seg === 0 ? '#22C55E' : seg < 2 ? '#16A34A' : '#15803D';
+        ctx.fillStyle = seg === 0 ? '#10B981' : seg % 2 === 1 ? '#047857' : '#065F46';
         ctx.fillRect(sx, sy, sw, sh);
-        ctx.fillStyle = '#86EFAC';
+        // Cyber venom spine highlight
+        ctx.fillStyle = seg === 0 ? '#FDE047' : '#4ADE80';
         ctx.fillRect(sx + 1, sy, Math.max(1, sw - 2), 1);
       }
 
@@ -581,11 +711,43 @@ export function renderGame(
     }
   }
 
-  // 11. Boss & Boss Projectiles
+  // 11. Boss & Boss Projectiles (with Ground Contact Shadow!)
+  if (state.boss && state.boss.aiState !== 'inactive' && state.boss.aiState !== 'dead') {
+    const b = state.boss;
+    const distFloor = Math.max(0, b.arenaFloorY - (b.y + b.height));
+    const shadowW = Math.max(8, Math.round(b.width * Math.max(0.4, 1 - distFloor / 90)));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.fillRect(
+      Math.floor(b.x + (b.width - shadowW) / 2),
+      b.arenaFloorY - 1,
+      shadowW,
+      2
+    );
+  }
   renderBossWorld(ctx, state, sprites, now);
 
-  // 12. Player Character (With Squash/Stretch, Afterimages, Bull Run Aura & Rainbow Star Helmet!)
+  // 12. Player Character (With Dynamic Surface Contact Shadow, Ability Bar, Afterimages & Overdrive!)
   if (!state.inBlackhole) {
+    // Dynamic ground contact shadow projected onto the nearest platform directly below boots
+    const belowPlats = grid.query(playerDrawX, playerDrawX + 12);
+    let shadowY = 999;
+    const feetY = playerDrawY + 14;
+    for (let i = 0; i < belowPlats.length; i++) {
+      const p = belowPlats[i];
+      if (p.broken || p.type === 'spike') continue;
+      if (playerDrawX + 10 > p.x && playerDrawX + 2 < p.x + p.width && p.y >= feetY - 2) {
+        if (p.y < shadowY) shadowY = p.y;
+      }
+    }
+    if (shadowY < 999) {
+      const airGap = Math.max(0, shadowY - feetY);
+      if (airGap < 72) {
+        const sw = Math.max(4, Math.round(10 * (1 - airGap / 86)));
+        ctx.fillStyle = `rgba(0, 0, 0, ${(0.36 * (1 - airGap / 86)).toFixed(2)})`;
+        ctx.fillRect(playerDrawX + Math.floor((12 - sw) / 2), Math.floor(shadowY) - 1, sw, 2);
+      }
+    }
+
     drawPlayerInWorld(ctx, state, selectedChar, sprites, now, playerDrawX, playerDrawY);
   }
 
@@ -633,7 +795,12 @@ export function renderGame(
   // === EXIT WORLD CAMERA SPACE -> ENTER SCREEN SPACE! ===
   ctx.restore();
 
-  // 15. Screen-Space Canvas HUD (Hearts, Coins, Stage Progress, Power-Up Timers, Combo, Boss Bar)
+  // 14B. Biome Ambient Weather Layer (Lightweight screen-space data motes, wind, cyber-rain!)
+  if (!state.inBlackhole) {
+    drawBiomeWeather(ctx, state.biome, gameWidth, now);
+  }
+
+  // 15. Screen-Space Canvas HUD (Hearts, Tokens, Stage Progress, Power-Up Timers, Combo Gauge, Boss Bar)
   drawScreenHUD(ctx, state, gameWidth, lives, now);
   renderBossHUD(ctx, state, gameWidth, now);
 
@@ -666,6 +833,52 @@ export function renderGame(
       ctx.fillRect(0, y, gameWidth, 1);
     }
   }
+  // 16. Ambient Weather Helper (Day Motes, Sunset Wind Streaks, Night Cyber-Rain, Volcano Embers)
+  // Rendered cleanly above world and below HUD!
+}
+
+function drawBiomeWeather(
+  ctx: CanvasRenderingContext2D,
+  biomeId: BiomeId,
+  gameWidth: number,
+  now: number
+) {
+  if (biomeId === 'day') {
+    // Floating emerald & gold data motes in Green District
+    for (let i = 0; i < 10; i++) {
+      const mx = Math.floor((i * 41 + now * 0.014) % Math.max(160, gameWidth));
+      const my = Math.floor(22 + ((i * 23 + Math.sin(now / 600 + i) * 6 + 100) % 92));
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(253, 224, 71, 0.55)' : 'rgba(110, 231, 183, 0.55)';
+      ctx.fillRect(mx, my, 1, 1);
+    }
+  } else if (biomeId === 'sunset') {
+    // Subtle warm amber wind dust streaks sweeping across Dump Canyon
+    for (let i = 0; i < 7; i++) {
+      const wx = Math.floor(
+        gameWidth - (((now * (0.075 + (i % 3) * 0.02)) + i * 53) % (gameWidth + 24))
+      );
+      const wy = 28 + (i * 15) % 88;
+      ctx.fillStyle = 'rgba(254, 215, 170, 0.28)';
+      ctx.fillRect(wx, wy, 7 + (i % 4), 1);
+    }
+  } else if (biomeId === 'night') {
+    // Angled neon-cyan pixel cyber-rain in Darknet Alley!
+    for (let i = 0; i < 18; i++) {
+      const speed = 0.14 + (i % 3) * 0.03;
+      const ry = Math.floor((now * speed + i * 29) % (GAME_HEIGHT + 16)) - 8;
+      const rx = Math.floor((i * 37 + gameWidth - ((now * speed * 0.35) % gameWidth)) % gameWidth);
+      ctx.fillStyle = i % 4 === 0 ? 'rgba(232, 121, 249, 0.35)' : 'rgba(34, 211, 238, 0.32)';
+      ctx.fillRect(rx, ry, 1, 5);
+    }
+  } else if (biomeId === 'volcano') {
+    // Foreground drifting fiery sparks in Citadel of Rektus
+    for (let i = 0; i < 10; i++) {
+      const ex = Math.floor((i * 33 + Math.sin(now / 420 + i) * 10 + gameWidth) % gameWidth);
+      const ey = Math.floor(GAME_HEIGHT - ((now * 0.04 + i * 27) % GAME_HEIGHT));
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(251, 146, 60, 0.7)' : 'rgba(250, 204, 21, 0.7)';
+      ctx.fillRect(ex, ey, 1, 1);
+    }
+  }
 }
 
 function drawSkyAtmosphere(
@@ -678,19 +891,26 @@ function drawSkyAtmosphere(
   const celestialX = Math.floor(gameWidth * 0.78 - (cameraX * 0.02) % 30);
 
   if (biomeId === 'day') {
-    // Crisp Pixel Sun
+    // Stylized Retro-Synth Grid Sun (Green District)
     ctx.fillStyle = '#FEF08A';
-    ctx.fillRect(celestialX - 1, 14, 14, 12);
-    ctx.fillRect(celestialX, 13, 12, 14);
-    ctx.fillStyle = '#FDE047';
-    ctx.fillRect(celestialX + 1, 15, 10, 10);
+    ctx.fillRect(celestialX - 2, 14, 16, 12);
+    ctx.fillRect(celestialX, 12, 12, 16);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(celestialX, 14, 12, 12);
+    // Synthwave horizontal scan slices at bottom of sun
+    ctx.fillStyle = BIOMES.day.skyStops[1];
+    ctx.fillRect(celestialX - 2, 22, 16, 1);
+    ctx.fillRect(celestialX - 1, 25, 14, 1);
   } else if (biomeId === 'sunset') {
-    // Giant Low Sunset Sun
+    // Giant Synthwave Dump-Canyon Sun with Horizontal Slices
     ctx.fillStyle = '#FB923C';
-    ctx.fillRect(celestialX - 4, 48, 22, 16);
-    ctx.fillRect(celestialX - 2, 46, 18, 20);
+    ctx.fillRect(celestialX - 4, 46, 22, 18);
+    ctx.fillRect(celestialX - 2, 44, 18, 22);
     ctx.fillStyle = '#FDE047';
-    ctx.fillRect(celestialX, 49, 14, 14);
+    ctx.fillRect(celestialX, 47, 14, 14);
+    ctx.fillStyle = BIOMES.sunset.skyStops[2];
+    ctx.fillRect(celestialX - 4, 56, 22, 1);
+    ctx.fillRect(celestialX - 4, 60, 22, 2);
   } else if (biomeId === 'night') {
     // Twinkling Neon Stars
     for (let s = 0; s < 22; s++) {
@@ -765,6 +985,17 @@ function drawPlayerInWorld(
     ctx.fillRect(px - 2, py + 13, 16, 2);
   }
 
+  // Signature FLIPPRX 360° Jump-Flip Sparkle Arc
+  if (player.rotation !== 0 && !state.celebrating) {
+    const arcAng = (player.rotation * Math.PI) / 180;
+    const sx = Math.floor(px + 6 - Math.cos(arcAng) * 8);
+    const sy = Math.floor(py + 7 - Math.sin(arcAng) * 8);
+    ctx.fillStyle = CHARACTERS[selectedChar].color;
+    ctx.fillRect(sx, sy, 2, 2);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(sx + 1, sy, 1, 1);
+  }
+
   ctx.save();
   // Blink cleanly during post-damage respawn invulnerability
   if (
@@ -793,6 +1024,7 @@ function drawPlayerInWorld(
   }
 
   if (player.hasHelmet) {
+    // DIAMOND OVERDRIVE MODE (Electric Cyan/Gold plasma pulse + orbiting energy sparks!)
     if (!helmetScratchCanvas) {
       helmetScratchCanvas = document.createElement('canvas');
       helmetScratchCanvas.width = 16;
@@ -804,8 +1036,9 @@ function drawPlayerInWorld(
       helmetScratchCtx.globalCompositeOperation = 'source-over';
       drawSpriteFrame(helmetScratchCtx, sprites, selectedChar, frameName, 2, 2, player.facingLeft);
       helmetScratchCtx.globalCompositeOperation = 'source-atop';
-      const hue = Math.floor((now / 8) % 360);
-      helmetScratchCtx.fillStyle = `hsla(${hue}, 90%, 60%, 0.55)`;
+      const pulsePhase = Math.floor(now / 85) % 2;
+      helmetScratchCtx.fillStyle =
+        pulsePhase === 0 ? 'rgba(34, 211, 238, 0.42)' : 'rgba(250, 204, 21, 0.38)';
       helmetScratchCtx.fillRect(0, 0, 16, 16);
       ctx.drawImage(helmetScratchCanvas, px - 2, py - 2);
     }
@@ -821,6 +1054,15 @@ function drawPlayerInWorld(
       } else {
         ctx.drawImage(helmetImg, px - 2, py - 2, 16, 16);
       }
+    }
+
+    // Orbiting Diamond Overdrive lightning sparks
+    for (let s = 0; s < 3; s++) {
+      const ang = now / 120 + (s * Math.PI * 2) / 3;
+      const ox = Math.floor(px + 6 + Math.cos(ang) * 9);
+      const oy = Math.floor(py + 6 + Math.sin(ang) * 8);
+      ctx.fillStyle = s % 2 === 0 ? '#22D3EE' : '#FEF08A';
+      ctx.fillRect(ox, oy, 2, 2);
     }
   } else {
     drawSpriteFrame(ctx, sprites, selectedChar, frameName, px, py, player.facingLeft);
@@ -857,6 +1099,43 @@ function drawPlayerInWorld(
   }
 
   ctx.restore();
+
+  // Tactile On-Screen Hero Ability Bar (Dash cooldown / Air-Slide pips / Slam charge — unobtrusive!)
+  if (!state.celebrating && state.gameStarted) {
+    const barX = px;
+    const barY = py + 15;
+    if (selectedChar === 'guy1' && player.dashCooldown > 0) {
+      const readyRatio = Math.max(0, Math.min(1, 1 - player.dashCooldown / DASH_COOLDOWN));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.fillRect(barX - 1, barY, 14, 3);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(barX, barY + 1, 12, 1);
+      ctx.fillStyle = '#60A5FA';
+      ctx.fillRect(barX, barY + 1, Math.round(12 * readyRatio), 1);
+    } else if (selectedChar === 'guy2') {
+      if (player.speedBoostTimer > 0) {
+        const boostRatio = Math.max(0, Math.min(1, player.speedBoostTimer / 2.2));
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.fillRect(barX - 1, barY, 14, 3);
+        ctx.fillStyle = '#4ADE80';
+        ctx.fillRect(barX, barY + 1, Math.round(12 * boostRatio), 1);
+      } else if (!player.onGround) {
+        const pipsLeft = Math.max(0, 2 - player.airDashCount);
+        for (let p = 0; p < 2; p++) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(barX + 2 + p * 5, barY, 4, 3);
+          ctx.fillStyle = p < pipsLeft ? '#4ADE80' : '#334155';
+          ctx.fillRect(barX + 3 + p * 5, barY + 1, 2, 1);
+        }
+      }
+    } else if (selectedChar === 'guy3' && !player.onGround && player.jumpHoldTime > 0.08) {
+      const chargeRatio = Math.max(0, Math.min(1, player.jumpHoldTime / 0.8));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.fillRect(barX - 1, barY, 14, 3);
+      ctx.fillStyle = chargeRatio > 0.75 ? '#FDE047' : '#FB923C';
+      ctx.fillRect(barX, barY + 1, Math.round(12 * chargeRatio), 1);
+    }
+  }
 }
 
 function drawScreenHUD(
@@ -911,12 +1190,22 @@ function drawScreenHUD(
     }
   }
 
-  // 3. Active Power-Up Timers & Combo Badge (Top-Right)
+  // 3. Active Power-Up Timers & Combo Gauge (Top-Right)
   let rightY = hudY + 1;
   if (state.combo >= 2) {
     const pulse = Math.floor(now / 120) % 2 === 0 ? '#FDE047' : '#FB923C';
     drawPixelText(ctx, `X${state.combo} COMBO`, gameWidth - 5, rightY, pulse, 1, 'right');
-    rightY += 7;
+    // Decaying combo timer bar right beneath badge
+    const comboRatio = Math.max(0, Math.min(1, state.comboTimer / 3.2));
+    const cBarW = 36;
+    const cBarX = gameWidth - 5 - cBarW;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(cBarX - 1, rightY + 6, cBarW + 2, 3);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(cBarX, rightY + 7, cBarW, 1);
+    ctx.fillStyle = comboRatio > 0.35 ? '#FDE047' : '#EF4444';
+    ctx.fillRect(cBarX, rightY + 7, Math.max(1, Math.round(cBarW * comboRatio)), 1);
+    rightY += 11;
   }
   if (player.bullRunTimer > 0) {
     drawPixelText(
@@ -933,10 +1222,10 @@ function drawScreenHUD(
   if (player.hasHelmet) {
     drawPixelText(
       ctx,
-      `STAR ${Math.ceil(player.helmetTimer)}S`,
+      `OVERDRIVE ${Math.ceil(player.helmetTimer)}S`,
       gameWidth - 5,
       rightY,
-      '#FDE047',
+      '#22D3EE',
       1,
       'right'
     );
@@ -963,19 +1252,31 @@ function drawStageIntroOverlay(
 ) {
   const cx = Math.floor(gameWidth / 2);
   const cy = Math.floor(GAME_HEIGHT / 2);
-  const biome = BIOMES[state.biome];
+  const lore = STAGE_LORE[state.currentStage] || {
+    title: BIOMES[state.biome].label,
+    subtitle: 'FLIP THE GRID!',
+  };
 
-  ctx.fillStyle = 'rgba(8, 12, 24, 0.72)';
+  ctx.fillStyle = 'rgba(6, 10, 22, 0.78)';
   ctx.fillRect(0, 0, gameWidth, GAME_HEIGHT);
 
-  // Top Stage Plaque
-  drawPixelText(ctx, `STAGE ${state.currentStage}`, cx, 26, '#FFFFFF', 2, 'center');
-  drawPixelText(ctx, biome.label, cx, 40, '#FDE047', 1, 'center');
+  // Top Stage Story Plaque
+  drawPixelText(ctx, `STAGE ${state.currentStage}`, cx, 18, '#FFFFFF', 2, 'center');
+  drawPixelText(ctx, lore.title, cx, 33, '#FDE047', 1, 'center');
+  drawPixelText(ctx, lore.subtitle, cx, 42, '#4ADE80', 1, 'center');
 
   if (state.boss) {
-    drawPixelText(ctx, `BOSS: ${state.boss.name}`, cx, 48, '#EF4444', 1, 'center');
+    drawPixelText(ctx, `BOSS: ${state.boss.name}`, cx, 51, '#EF4444', 1, 'center');
   } else {
-    drawPixelText(ctx, CHARACTERS[selectedChar].name, cx, 48, CHARACTERS[selectedChar].color, 1, 'center');
+    drawPixelText(
+      ctx,
+      `HERO: ${CHARACTERS[selectedChar].name}`,
+      cx,
+      51,
+      CHARACTERS[selectedChar].color,
+      1,
+      'center'
+    );
   }
 
   // Snappy 3 -> 2 -> 1 -> FLIP! Countdown
@@ -1104,25 +1405,25 @@ function drawStageClearOverlay(
     drawPixelStar(ctx, cardCx - 19 + s * 15, cardY + 18 + bounceY, earned);
   }
 
-  // Coins Collected Row
+  // FLIP Tokens Collected Row
   const sTiles = getTileAtlas().shared;
   const isPerfect =
     state.totalCoinsThisStage > 0 && state.coinsCollectedThisStage >= state.totalCoinsThisStage;
-  ctx.drawImage(sTiles.coins[Math.floor(now / 100) % 8], cardCx - 36, cardY + 32);
+  ctx.drawImage(sTiles.coins[Math.floor(now / 100) % 8], cardCx - 38, cardY + 32);
   drawPixelText(
     ctx,
-    `COINS ${state.coinsCollectedThisStage}/${state.totalCoinsThisStage}`,
-    cardCx - 25,
+    `TOKENS ${state.coinsCollectedThisStage}/${state.totalCoinsThisStage}`,
+    cardCx - 27,
     cardY + 34,
     isPerfect ? '#4ADE80' : '#FDE047',
     1,
     'left'
   );
 
-  // Flagpole Grab Bonus Row
+  // Bull Beacon Flip Bonus Row
   drawPixelText(
     ctx,
-    `POLE BONUS +${state.flagPoleBonus}`,
+    `FLIP BONUS +${state.flagPoleBonus}`,
     cardCx,
     cardY + 46,
     '#4ADE80',
@@ -1144,7 +1445,7 @@ function drawStageClearOverlay(
   );
 
   if (isPerfect) {
-    drawPixelText(ctx, 'PERFECT COINS +1000!', cardCx, cardY + 69, '#FDE047', 1, 'center');
+    drawPixelText(ctx, 'PERFECT FLIP +1000!', cardCx, cardY + 69, '#FDE047', 1, 'center');
   }
 
   if (Math.floor(now / 260) % 2 === 0) {
@@ -1152,7 +1453,7 @@ function drawStageClearOverlay(
       ctx,
       state.currentStage < 10
         ? elapsed > 2.1
-          ? `JUMP -> STAGE ${state.currentStage + 1}`
+          ? `JUMP > STAGE ${state.currentStage + 1}`
           : `NEXT: STAGE ${state.currentStage + 1}`
         : 'CHAMPION OF FLIPPRX!',
       cardCx,

@@ -1,4 +1,4 @@
-const CACHE_VERSION = '7';
+const CACHE_VERSION = '12';
 const CACHE_NAME = `flipprx-v${CACHE_VERSION}`;
 
 // Assets to pre-cache on install for full offline PWA & Android TWA play
@@ -7,6 +7,7 @@ const PRECACHE_ASSETS = [
   '/manifest.json',
   '/icon.png',
   '/icon-512.png',
+  '/og-banner.png',
   '/croak.png',
   '/flip.png',
   '/flip-pixel.png',

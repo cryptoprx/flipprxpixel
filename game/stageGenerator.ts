@@ -1,7 +1,19 @@
 import { getBiomeForStage } from './constants';
 import { Boss, Checkpoint, Coin, Enemy, Platform, PlatformType, StageData } from './types';
 
+// Fast deterministic Mulberry32 PRNG so every stage 1..10 has a memorable, learnable handcrafted rhythm!
+function createStageRng(seedInput: number): () => number {
+  let a = (seedInput * 2654435761) ^ 0x9e3779b9;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function generateStage(stageNumber: number): StageData {
+  const rand = createStageRng(stageNumber * 1337 + 42);
   const platforms: Platform[] = [];
   const coins: Coin[] = [];
   const enemies: Enemy[] = [];
@@ -75,10 +87,10 @@ export function generateStage(stageNumber: number): StageData {
     const usableSpan = arenaLeft - 420;
     if (usableSpan <= 240) break;
     const sectionStart = 256 + (i * usableSpan) / (gapCount + 0.6);
-    const rawStart = sectionStart + Math.random() * 80;
+    const rawStart = sectionStart + rand() * 80;
     const gapStart = Math.floor(rawStart / 16) * 16;
 
-    const baseTiles = Math.min(8, 3 + Math.floor(difficulty / 2) + Math.floor(Math.random() * 3));
+    const baseTiles = Math.min(8, 3 + Math.floor(difficulty / 2) + Math.floor(rand() * 3));
     const gapWidth = baseTiles * 16; // 48px to 128px
     const gapEnd = gapStart + gapWidth;
 
@@ -103,7 +115,7 @@ export function generateStage(stageNumber: number): StageData {
   // 3. Bridge every gap with Moving Hover-Platforms or Stepping/Crumble Bridges
   for (const gap of gapPositions) {
     const gapW = gap.end - gap.start;
-    if (gapW >= 80 && (stageNumber >= 2 || gapW >= 96) && Math.random() < 0.65) {
+    if (gapW >= 80 && (stageNumber >= 2 || gapW >= 96) && rand() < 0.65) {
       const platW = 32;
       const center = gap.start + (gapW - platW) / 2;
       const range = Math.max(16, (gapW - platW) / 2 + 8);
@@ -113,7 +125,7 @@ export function generateStage(stageNumber: number): StageData {
         moveRangeX: range,
         moveRangeY: 0,
         moveSpeed: 1.55 + difficulty * 0.07,
-        movePhase: Math.random() * Math.PI * 2,
+        movePhase: rand() * Math.PI * 2,
       });
       for (let c = 0; c < 3; c++) {
         coins.push({
@@ -124,7 +136,7 @@ export function generateStage(stageNumber: number): StageData {
         });
       }
     } else {
-      const useCrumble = stageNumber >= 3 && Math.random() < 0.42;
+      const useCrumble = stageNumber >= 3 && rand() < 0.42;
       const stepCount = Math.max(1, Math.ceil(gapW / 56));
       for (let s = 0; s < stepCount; s++) {
         const sx = Math.floor((gap.start + ((s + 0.5) * gapW) / stepCount - 8) / 16) * 16;
@@ -137,9 +149,10 @@ export function generateStage(stageNumber: number): StageData {
     }
   }
 
-  // 4. Generate 9 varied platform set-pieces along the main course
+  // 4. Generate 12 varied, biome-seeded FLIPPRX set-pieces (no robotic 0..8 repetition!)
   let x = 128;
   let patternIdx = 0;
+  let lastPattern = -1;
   const minSpacing = Math.max(64, 92 - difficulty * 2.5);
 
   while (x < arenaLeft - 144) {
@@ -155,7 +168,10 @@ export function generateStage(stageNumber: number): StageData {
       continue;
     }
 
-    const pattern = patternIdx % 9;
+    // Seeded non-repeating set-piece selection across 12 FLIPPRX patterns!
+    let pattern = Math.floor(rand() * 12);
+    if (pattern === lastPattern) pattern = (pattern + 1 + Math.floor(rand() * 3)) % 12;
+    lastPattern = pattern;
 
     if (pattern === 0) {
       // Classic brick row with embedded '?' block
@@ -271,8 +287,8 @@ export function generateStage(stageNumber: number): StageData {
       } else {
         x += runLen * 16 + minSpacing;
       }
-    } else {
-      // Double-decker '?' Pyramid
+    } else if (pattern === 8) {
+      // Double-decker FLIP Crate Pyramid
       addPlat(x, 92, 16, 16, 'brick');
       addPlat(x + 16, 92, 16, 16, 'question');
       addPlat(x + 32, 92, 16, 16, 'brick');
@@ -280,6 +296,60 @@ export function generateStage(stageNumber: number): StageData {
         addPlat(x + 16, 56, 16, 16, 'question');
       }
       x += 48 + minSpacing;
+    } else if (pattern === 9) {
+      // Ascending Bull Candlestick Stairway (3 escalating trading candles + token ribbon!)
+      const basePx = Math.floor(x / 16) * 16;
+      const fits =
+        basePx + 128 < arenaLeft - 96 &&
+        !isInGap(basePx) &&
+        !isInGap(basePx + 16) &&
+        !isInGap(basePx + 48) &&
+        !isInGap(basePx + 64) &&
+        !isInGap(basePx + 96) &&
+        !isInGap(basePx + 112);
+      if (fits) {
+        const heights = [1, 2, 3];
+        for (let c = 0; c < 3; c++) {
+          const cx = basePx + c * 48;
+          const ch = heights[c];
+          for (let h = 0; h < ch; h++) {
+            const py = 128 - (h + 1) * 16;
+            const isTop = h === ch - 1;
+            addPlat(cx, py, 16, 16, isTop ? 'pipe_top_l' : 'pipe_body_l');
+            addPlat(cx + 16, py, 16, 16, isTop ? 'pipe_top_r' : 'pipe_body_r');
+          }
+          coins.push({
+            x: cx + 12,
+            y: 128 - ch * 16 - 20,
+            collected: false,
+            floatOffset: c * 0.6,
+          });
+        }
+        x = basePx + 128 + minSpacing;
+      } else {
+        x += 48 + minSpacing;
+      }
+    } else if (pattern === 10) {
+      // Double Pump-Pad Sky Vault (chained super-bounces into a high FLIP token strip!)
+      addPlat(x, 112, 16, 16, 'bounce');
+      for (let i = 0; i < 4; i++) {
+        addPlat(x + 32 + i * 16, 48, 16, 16, i === 1 || i === 2 ? 'question' : 'brick');
+        coins.push({ x: x + 36 + i * 16, y: 28, collected: false, floatOffset: i * 0.45 });
+      }
+      addPlat(x + 112, 112, 16, 16, 'bounce');
+      x += 128 + minSpacing;
+    } else {
+      // High-Road Risk/Reward Glitch-Bridge + Secret Upper Token Arcade!
+      addPlat(x, 96, 16, 16, 'brick');
+      addPlat(x + 16, 80, 16, 16, stageNumber >= 2 ? 'crumble' : 'brick');
+      addPlat(x + 32, 64, 16, 16, stageNumber >= 2 ? 'crumble' : 'brick');
+      addPlat(x + 48, 48, 16, 16, 'question');
+      addPlat(x + 64, 48, 16, 16, 'brick');
+      addPlat(x + 80, 48, 16, 16, 'question');
+      for (let t = 0; t < 4; t++) {
+        coins.push({ x: x + 48 + t * 12, y: 30, collected: false, floatOffset: t * 0.5 });
+      }
+      x += 96 + minSpacing;
     }
 
     patternIdx++;
@@ -331,6 +401,7 @@ export function generateStage(stageNumber: number): StageData {
         onGround: true,
         facingLeft: true,
         hp: 6,
+        displayHp: 6,
         maxHp: 6,
         phase: 1,
         aiState: 'inactive',
@@ -361,6 +432,7 @@ export function generateStage(stageNumber: number): StageData {
         onGround: true,
         facingLeft: true,
         hp: 12,
+        displayHp: 12,
         maxHp: 12,
         phase: 1,
         aiState: 'inactive',
@@ -395,12 +467,12 @@ export function generateStage(stageNumber: number): StageData {
   const targetCoins = Math.min(130, Math.round(width / 92));
   for (const p of platforms) {
     if (coins.length >= targetCoins) break;
-    if (p.type === 'brick' && p.x < arenaLeft - 60 && Math.random() < 0.28) {
+    if (p.type === 'brick' && p.x < arenaLeft - 60 && rand() < 0.28) {
       for (let c = 0; c < 2; c++) {
         const cx = p.x + c * 14 + 2;
         const cy = p.y - 22;
         if (!overlapsTile(cx, cy, 8, 8)) {
-          coins.push({ x: cx, y: cy, collected: false, floatOffset: Math.random() * Math.PI * 2 });
+          coins.push({ x: cx, y: cy, collected: false, floatOffset: rand() * Math.PI * 2 });
         }
       }
     }
@@ -408,14 +480,14 @@ export function generateStage(stageNumber: number): StageData {
 
   let coinTries = 0;
   while (coins.length < targetCoins && coinTries < targetCoins * 3) {
-    const cx = 140 + Math.random() * (arenaLeft - 220);
-    const cy = 52 + Math.random() * 52;
+    const cx = 140 + rand() * (arenaLeft - 220);
+    const cy = 52 + rand() * 52;
     if (!overlapsTile(cx, cy, 8, 8)) {
       coins.push({
         x: Math.round(cx),
         y: Math.round(cy),
         collected: false,
-        floatOffset: Math.random() * Math.PI * 2,
+        floatOffset: rand() * Math.PI * 2,
       });
     }
     coinTries++;
@@ -441,16 +513,16 @@ export function generateStage(stageNumber: number): StageData {
         !overlapsTile(p.x + 4, p.y - 14, 10, 12)
     );
     if (highCandidates.length > 0) {
-      const pick = highCandidates[Math.floor(Math.random() * highCandidates.length)];
+      const pick = highCandidates[Math.floor(rand() * highCandidates.length)];
       waterGuns.push({ x: pick.x + 3, y: pick.y - 12, collected: false });
     }
   }
 
-  // 9. Market Chart Portal (45% chance on Stages 2–9)
+  // 9. Market Chart Portal (Guaranteed on Stages 2, 4, 6, 8 + seeded chance on 3, 7, 9!)
   let portal: { x: number; y: number; animationFrame: number; active: boolean } | null = null;
-  if (stageNumber >= 2 && stageNumber <= 9 && Math.random() < 0.45) {
+  if (stageNumber >= 2 && stageNumber <= 9 && (stageNumber % 2 === 0 || rand() < 0.5)) {
     for (let attempt = 0; attempt < 24; attempt++) {
-      const px = Math.floor((320 + Math.random() * (arenaLeft - 480)) / 16) * 16;
+      const px = Math.floor((320 + rand() * (arenaLeft - 480)) / 16) * 16;
       const py = 92;
       if (
         !isInGap(px) &&
@@ -472,15 +544,15 @@ export function generateStage(stageNumber: number): StageData {
 
   for (let i = 0; i < enemyCount; i++) {
     for (let attempt = 0; attempt < 6; attempt++) {
-      const ex = Math.round(safeStart + i * spacing + (Math.random() - 0.5) * spacing * 0.45);
+      const ex = Math.round(safeStart + i * spacing + (rand() - 0.5) * spacing * 0.45);
       const ey = 116;
       if (ex < safeStart || ex > arenaLeft - 96) continue;
       if (isNearAnyCheckpoint(ex, ex + 12, 48)) continue;
       if (isInGap(ex) || isInGap(ex + 12)) continue;
       if (overlapsTile(ex - 2, ey - 2, 16, 14)) continue;
 
-      const dir = Math.random() > 0.5 ? 1 : -1;
-      const roll = Math.random();
+      const dir = rand() > 0.5 ? 1 : -1;
+      const roll = rand();
 
       const ghostChance =
         stageNumber >= 6 && stageNumber <= 8 ? 0.28 : stageNumber >= 4 ? 0.16 : 0;
@@ -496,9 +568,9 @@ export function generateStage(stageNumber: number): StageData {
           velocityY: 0,
           opacity: 0.85,
           frozen: false,
-          disappearTimer: 4 + Math.random() * 4,
+          disappearTimer: 4 + rand() * 4,
           mimicJumpTimer: 0,
-          floatOffset: Math.random() * Math.PI * 2,
+          floatOffset: rand() * Math.PI * 2,
           stalkerMode: false,
           rushTimer: 0,
         });
@@ -510,11 +582,11 @@ export function generateStage(stageNumber: number): StageData {
           alive: true,
           type: 'snake',
           velocityY: 0,
-          waveOffset: Math.random() * Math.PI * 2,
-          attackCooldown: 2 + Math.random() * 2,
+          waveOffset: rand() * Math.PI * 2,
+          attackCooldown: 2 + rand() * 2,
           isLunging: false,
           lungeTimer: 0,
-          hopTimer: 1.5 + Math.random() * 2,
+          hopTimer: 1.5 + rand() * 2,
         });
       } else {
         enemies.push({
@@ -524,7 +596,7 @@ export function generateStage(stageNumber: number): StageData {
           alive: true,
           type: 'goomba',
           velocityY: 0,
-          patrolTimer: 2 + Math.random() * 2,
+          patrolTimer: 2 + rand() * 2,
           isChasing: false,
           chaseSpeed: 52 + difficulty * 1.5,
         });

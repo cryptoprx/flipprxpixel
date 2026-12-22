@@ -60,6 +60,7 @@ export function resetBossOnPlayerDeath(state: GameState) {
   if (!boss || boss.aiState === 'dead') return;
   boss.aiState = 'inactive';
   boss.hp = boss.maxHp;
+  boss.displayHp = boss.maxHp;
   boss.phase = 1;
   boss.vx = 0;
   boss.vy = 0;
@@ -180,8 +181,11 @@ export function updateBoss(
   const boss = state.boss;
   const player = state.player;
 
-  // Update boss projectiles even if boss just shifted state
-  state.bossProjectiles = state.bossProjectiles.filter((proj) => {
+  // Update boss projectiles in-place (zero-GC!) even if boss just shifted state
+  const minProjX = boss ? boss.arenaLeft - 32 : 0;
+  let projW = 0;
+  for (let i = 0; i < state.bossProjectiles.length; i++) {
+    const proj = state.bossProjectiles[i];
     proj.x += proj.vx * dt;
     proj.y += proj.vy * dt;
     if (proj.kind === 'venom') {
@@ -207,6 +211,7 @@ export function updateBoss(
     }
 
     // Check collision with player
+    let consumed = false;
     if (
       proj.life > 0 &&
       player.x + player.width - 2 > proj.x &&
@@ -216,22 +221,29 @@ export function updateBoss(
     ) {
       if (player.invincibilityTimer <= 0 && !player.hasHelmet) {
         proj.life = 0;
+        consumed = true;
         onKillPlayer();
-        return false;
       } else if (player.hasHelmet) {
         proj.life = 0;
-        return false;
+        consumed = true;
       }
     }
 
-    return proj.life > 0 && proj.x > (boss ? boss.arenaLeft - 32 : 0) && proj.x < state.stageWidth + 32;
-  });
+    if (!consumed && proj.life > 0 && proj.x > minProjX && proj.x < state.stageWidth + 32) {
+      state.bossProjectiles[projW++] = proj;
+    }
+  }
+  state.bossProjectiles.length = projW;
 
   if (!boss || boss.aiState === 'dead') return;
 
   boss.animTimer += dt;
   if (boss.hurtFlashTimer > 0) boss.hurtFlashTimer -= dt;
   if (boss.invulnTimer > 0) boss.invulnTimer -= dt;
+  // Smooth trailing white damage-drain bar after brief hit flash
+  if (boss.displayHp > boss.hp && boss.hurtFlashTimer <= 0.08) {
+    boss.displayHp = Math.max(boss.hp, boss.displayHp - dt * 3.8);
+  }
 
   // 1. Activate Boss when player enters Arena!
   if (boss.aiState === 'inactive') {
@@ -805,20 +817,21 @@ export function renderBossHUD(
   const boss = state.boss;
   if (!boss || boss.aiState === 'inactive' || boss.aiState === 'dead') return;
 
-  // Boss Warning Flash Banner during Intro
+  // Boss Warning Flash Banner during Intro (with Boss Subtitle!)
   if (state.bossWarningTimer > 0) {
     const flash = Math.floor(now / 110) % 2 === 0;
-    const cy = 52;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    ctx.fillRect(0, cy - 8, gameWidth, 24);
+    const cy = 50;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.84)';
+    ctx.fillRect(0, cy - 9, gameWidth, 31);
     ctx.fillStyle = flash ? '#EF4444' : '#FACC15';
-    ctx.fillRect(0, cy - 8, gameWidth, 1);
-    ctx.fillRect(0, cy + 15, gameWidth, 1);
-    drawPixelText(ctx, 'WARNING! BOSS!', gameWidth / 2, cy - 4, flash ? '#FDE047' : '#FFFFFF', 1, 'center');
-    drawPixelText(ctx, boss.name, gameWidth / 2, cy + 5, '#EF4444', 1, 'center');
+    ctx.fillRect(0, cy - 9, gameWidth, 1);
+    ctx.fillRect(0, cy + 21, gameWidth, 1);
+    drawPixelText(ctx, 'WARNING! BOSS!', gameWidth / 2, cy - 5, flash ? '#FDE047' : '#FFFFFF', 1, 'center');
+    drawPixelText(ctx, boss.name, gameWidth / 2, cy + 4, '#EF4444', 1, 'center');
+    drawPixelText(ctx, boss.subtitle, gameWidth / 2, cy + 12, '#94A3B8', 1, 'center');
   }
 
-  // Boss Health Bar docked cleanly at top-center (y = 22..33)
+  // Boss Health Bar docked cleanly at top-center (y = 22..33) with white damage-drain lag bar!
   const barW = Math.min(104, gameWidth - 44);
   const barX = Math.floor((gameWidth - barW) / 2);
   const barY = 23;
@@ -840,6 +853,14 @@ export function renderBossHUD(
   ctx.fillRect(barX - 1, barY, barW + 2, 5);
   ctx.fillStyle = '#1F2937';
   ctx.fillRect(barX, barY + 1, barW, 3);
+
+  // Trailing white/gold damage-drain chunk
+  const drainRatio = Math.max(0, boss.displayHp / boss.maxHp);
+  const drainW = Math.ceil(barW * drainRatio);
+  if (drainW > 0) {
+    ctx.fillStyle = '#FEF9C3';
+    ctx.fillRect(barX, barY + 1, drainW, 3);
+  }
 
   const ratio = Math.max(0, boss.hp / boss.maxHp);
   const fillW = Math.ceil(barW * ratio);

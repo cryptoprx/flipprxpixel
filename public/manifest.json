@@ -4,14 +4,14 @@
   "description": "Retro pixel platformer with 3 unique heroes, 4 biomes, 10 stages, and epic Boss Battles. Play offline!",
   "start_url": "/",
   "display": "fullscreen",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#071326",
+  "theme_color": "#071326",
   "orientation": "any",
   "categories": ["games", "entertainment"],
   "icons": [
     {
       "src": "/icon.png",
-      "sizes": "192x192",
+      "sizes": "256x256",
       "type": "image/png",
       "purpose": "any maskable"
     },

@@ -117,6 +117,7 @@ export interface Boss {
   onGround: boolean;
   facingLeft: boolean;
   hp: number;
+  displayHp: number;
   maxHp: number;
   phase: 1 | 2;
   aiState: BossAIState;

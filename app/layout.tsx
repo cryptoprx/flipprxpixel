@@ -14,17 +14,17 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#000000",
+  themeColor: "#071326",
   viewportFit: "cover",
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.flipprx.app"),
-  title: "FLIPPRX Pixel Game - Retro Platformer with 3 Unique Heroes & Boss Fights",
+  title: "FLIPPRX — Retro Pixel Platformer | 3 Heroes, 10 Stages & Boss Battles",
   description:
-    "Experience FLIPPRX Pixel Game — an arcade pixel platformer featuring 3 unique heroes (Classic, Speedster, Slammer), 4 atmospheric biomes, 10 stages, power-ups, and epic Boss Battles against Emperor Viper and Overlord Rektus!",
+    "Flip the Grid in FLIPPRX — a crisp 16-bit arcade pixel platformer featuring 3 heroes (FLIP, TURBO, TANK), 4 synth-chart biomes, 10 stages, and epic Boss Battles against Emperor Viper and Overlord Rektus!",
   keywords:
-    "FLIPPRX pixel game, retro platformer, pixel art game, mobile platformer, Android arcade game, 8-bit game, boss fight platformer, flipprx",
+    "FLIPPRX pixel game, retro platformer, pixel art game, mobile platformer, Android arcade game, 16-bit game, boss fight platformer, flipprx",
   authors: [{ name: "FLIPPRX" }],
   creator: "FLIPPRX",
   publisher: "FLIPPRX",
@@ -35,16 +35,16 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: "https://www.flipprx.app",
-    title: "FLIPPRX Pixel Game - 3 Heroes, 10 Stages & Epic Bosses 🎮",
+    title: "FLIPPRX — Flip the Grid! 3 Heroes, 10 Stages & Boss Battles",
     description:
-      "🕹️ Choose Classic, Speedster, or Slammer across 10 stages, 4 biomes, and epic pixel Boss Battles. Play free on Mobile, Android & Desktop!",
-    siteName: "FLIPPRX Pixel Game",
+      "Play FLIP, TURBO, or TANK across 10 stages, 4 synth biomes, Market Portals, and epic pixel Boss Battles against Emperor Viper & Overlord Rektus!",
+    siteName: "FLIPPRX",
     images: [
       {
-        url: "https://www.flipprx.app/icon-512.png",
-        width: 512,
-        height: 512,
-        alt: "FLIPPRX Pixel Game",
+        url: "https://www.flipprx.app/og-banner.png",
+        width: 1200,
+        height: 630,
+        alt: "FLIPPRX — Flip the Grid, 3 Heroes & Boss Battles",
         type: "image/png",
       },
     ],
@@ -53,13 +53,15 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     site: "@flipprx",
     creator: "@flipprx",
-    title: "FLIPPRX Pixel Game - 3 Heroes, 10 Stages & Epic Bosses 🎮",
+    title: "FLIPPRX — Flip the Grid! 3 Heroes, 10 Stages & Boss Battles",
     description:
-      "🕹️ Choose Classic, Speedster, or Slammer across 10 stages and defeat Overlord Rektus!",
+      "Choose FLIP, TURBO, or TANK across 10 stages and defeat Overlord Rektus! Play free on Mobile, Android & Desktop.",
     images: [
       {
-        url: "https://www.flipprx.app/icon-512.png",
-        alt: "FLIPPRX Pixel Game",
+        url: "https://www.flipprx.app/og-banner.png",
+        width: 1200,
+        height: 630,
+        alt: "FLIPPRX — Flip the Grid, 3 Heroes & Boss Battles",
       },
     ],
   },
@@ -76,13 +78,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/icon.png", sizes: "16x16", type: "image/png" },
-      { url: "/icon.png", sizes: "32x32", type: "image/png" },
-      { url: "/icon.png", sizes: "192x192", type: "image/png" },
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", sizes: "256x256", type: "image/png" },
       { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: "/apple-touch-icon.png",
-    shortcut: "/icon.png",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "256x256", type: "image/png" }],
+    shortcut: "/favicon.ico",
   },
   manifest: "/manifest.json",
   other: {

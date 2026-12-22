@@ -1,10 +1,20 @@
+export type MusicMood = 'normal' | 'paused' | 'overdrive' | 'boss';
+
 export class SoundManager {
   private audioCtx: AudioContext | null = null;
   private bgMusic: HTMLAudioElement | null = null;
   private pool: Record<string, HTMLAudioElement> = {};
-  public enabled = true;
+  private buffers: Record<string, AudioBuffer> = {};
+  private buffersLoading = false;
+  public musicEnabled = true;
+  public sfxEnabled = true;
   public musicStarted = false;
   private hiddenPaused = false;
+  private currentMood: MusicMood = 'normal';
+
+  get enabled(): boolean {
+    return this.musicEnabled || this.sfxEnabled;
+  }
 
   initMusic() {
     if (typeof window === 'undefined') return;
@@ -12,7 +22,26 @@ export class SoundManager {
       const audio = new Audio('/flip.mp3');
       audio.loop = true;
       audio.volume = 0.28;
+      audio.preservesPitch = false;
       this.bgMusic = audio;
+    }
+  }
+
+  private preloadSfxBuffers() {
+    if (this.buffersLoading || typeof window === 'undefined') return;
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    this.buffersLoading = true;
+
+    const files = ['/bro.mp3', '/fart.mp3', '/huh.mp3'];
+    for (const src of files) {
+      fetch(src)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((arr) => (arr && this.audioCtx ? this.audioCtx.decodeAudioData(arr) : null))
+        .then((buf) => {
+          if (buf) this.buffers[src] = buf;
+        })
+        .catch(() => {});
     }
   }
 
@@ -26,27 +55,69 @@ export class SoundManager {
     }
   }
 
-  setEnabled(enabled: boolean) {
-    this.enabled = enabled;
+  setMusicEnabled(enabled: boolean) {
+    this.musicEnabled = enabled;
     if (!this.bgMusic) return;
     if (enabled && !this.hiddenPaused) {
-      this.bgMusic.play().then(() => {
-        this.musicStarted = true;
-      }).catch(() => {});
+      this.bgMusic
+        .play()
+        .then(() => {
+          this.musicStarted = true;
+          this.applyMoodToMusic();
+        })
+        .catch(() => {});
     } else {
       this.bgMusic.pause();
     }
   }
 
-  tryStartMusic() {
-    if (!this.enabled || this.hiddenPaused || !this.bgMusic) return;
-    if (!this.musicStarted || this.bgMusic.paused) {
-      this.bgMusic.play().then(() => {
-        this.musicStarted = true;
-      }).catch(() => {});
+  setSfxEnabled(enabled: boolean) {
+    this.sfxEnabled = enabled;
+  }
+
+  setEnabled(enabled: boolean) {
+    this.setSfxEnabled(enabled);
+    this.setMusicEnabled(enabled);
+  }
+
+  setMusicMood(mood: MusicMood) {
+    if (this.currentMood === mood) return;
+    this.currentMood = mood;
+    this.applyMoodToMusic();
+  }
+
+  private applyMoodToMusic() {
+    if (!this.bgMusic) return;
+    if (this.currentMood === 'paused') {
+      this.bgMusic.volume = 0.11;
+      this.bgMusic.playbackRate = 0.96;
+    } else if (this.currentMood === 'overdrive') {
+      this.bgMusic.volume = 0.32;
+      this.bgMusic.playbackRate = 1.08;
+    } else if (this.currentMood === 'boss') {
+      this.bgMusic.volume = 0.31;
+      this.bgMusic.playbackRate = 1.04;
+    } else {
+      this.bgMusic.volume = 0.28;
+      this.bgMusic.playbackRate = 1.0;
     }
+  }
+
+  tryStartMusic() {
+    if (this.hiddenPaused) return;
+    this.preloadSfxBuffers();
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       this.audioCtx.resume().catch(() => {});
+    }
+    if (!this.musicEnabled || !this.bgMusic) return;
+    if (!this.musicStarted || this.bgMusic.paused) {
+      this.bgMusic
+        .play()
+        .then(() => {
+          this.musicStarted = true;
+          this.applyMoodToMusic();
+        })
+        .catch(() => {});
     }
   }
 
@@ -59,28 +130,47 @@ export class SoundManager {
       if (this.audioCtx && this.audioCtx.state === 'running') {
         this.audioCtx.suspend().catch(() => {});
       }
-    } else if (this.enabled && this.musicStarted) {
-      this.bgMusic?.play().catch(() => {});
+    } else {
+      if (this.musicEnabled && this.musicStarted) {
+        this.bgMusic?.play().catch(() => {});
+      }
       if (this.audioCtx && this.audioCtx.state === 'suspended') {
         this.audioCtx.resume().catch(() => {});
       }
     }
   }
 
-  private getPooled(src: string, volume: number): HTMLAudioElement {
+  private playSample(src: string, volume: number) {
+    const ctx = this.getCtx();
+    const buf = this.buffers[src];
+    if (ctx && buf) {
+      try {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = buf;
+        gain.gain.value = volume;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(0);
+        return;
+      } catch {}
+    }
+    // Fallback while AudioBuffer decodes
     if (!this.pool[src]) {
       this.pool[src] = new Audio(src);
     }
     const el = this.pool[src];
     el.volume = volume;
     el.currentTime = 0;
-    return el;
+    el.play().catch(() => {});
   }
 
   private getCtx(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.audioCtx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) this.audioCtx = new AC();
     }
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
@@ -90,18 +180,18 @@ export class SoundManager {
   }
 
   play(type: string, combo = 1) {
-    if (!this.enabled || this.hiddenPaused) return;
+    if (!this.sfxEnabled || this.hiddenPaused) return;
 
     if (type === 'death') {
-      this.getPooled('/bro.mp3', 0.5).play().catch(() => {});
+      this.playSample('/bro.mp3', 0.5);
       return;
     }
     if (type === 'fart') {
-      this.getPooled('/fart.mp3', 0.55).play().catch(() => {});
+      this.playSample('/fart.mp3', 0.55);
       return;
     }
     if (type === 'huh') {
-      this.getPooled('/huh.mp3', 0.65).play().catch(() => {});
+      this.playSample('/huh.mp3', 0.65);
       return;
     }
 
